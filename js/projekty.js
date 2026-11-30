@@ -27,7 +27,7 @@
   let cats = store.get('kategorie', DEF_CATS);
   const projects = new Map();          // id -> { id, name, category, cover, kind: 'builtin' | 'remote' | 'user', rec }
   let atlasData = null, curId = null, teacherCfg = null;
-  let SERVER = false, token = (() => { try { return sessionStorage.getItem('osa:token') || ''; } catch { return ''; } })();
+  let SERVER = false, UCTY = false, ACCT = null, token = (() => { try { return sessionStorage.getItem('osa:token') || ''; } catch { return ''; } })();
   async function api(path, opts = {}) {            // rozhraní školního serveru (server/server.js)
     const r = await fetch('api/' + path, { ...opts, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(opts.headers || {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.chyba || 'Chyba serveru (' + r.status + ')'); return j;
@@ -71,7 +71,12 @@
     };
   })();
   const timers = {};
-  const saveRec = rec => (projects.get(rec.id)?.kind === 'server' ? api('projekty/' + rec.id, { method: 'PUT', body: rec }) : DB.put(rec));
+  const accStudent = () => UCTY && ACCT?.role === 'zak';
+  const saveRec = rec => {
+    if (projects.get(rec.id)?.kind === 'server') return api('projekty/' + rec.id, { method: 'PUT', body: rec });
+    if (accStudent() && rec.student) api('prace/' + rec.id, { method: 'PUT', body: rec }).catch(e => toast('Práce se nepodařilo uložit na server: ' + e.message));
+    return DB.put(rec);
+  };
   function persist(rec) {                    // ukládání s krátkým zpožděním, aby se zápisy slučovaly
     clearTimeout(timers[rec.id]); rec.updated = Date.now();
     timers[rec.id] = setTimeout(() => saveRec(rec).catch(e => toast('Projekt se nepodařilo uložit: ' + (e?.message || e))), 250);
@@ -103,7 +108,7 @@
     const asg = p.assignment && p.assignment.on ? { on: true, text: clean(p.assignment.text, 600) } : null;
     const yr = v => (Number.isInteger(v) && v !== 0 && Math.abs(v) <= 5000 ? v : null);
     const rec = { id: 'p-' + Date.now().toString(36) + rid(), name, category: stu ? 'Odevzdané práce' : clean(p.category, 30) || cats[cats.length - 1], cover: p.cover && validImg(p.cover) ? p.cover : '', from: yr(p.from), to: yr(p.to), lanes, categories, events, created: Date.now(), updated: Date.now() };
-    if (stu) rec.student = stu; if (asg) rec.assignment = asg; if (stu && p.sid) rec.sid = String(p.sid).replace(/[^\w-]/g, '').slice(0, 40);
+    if (stu) rec.student = stu; if (asg) rec.assignment = asg; if (stu && p.sid) rec.sid = String(p.sid).replace(/[^\w~-]/g, '').slice(0, 100);
     if (JSON.stringify(rec).length > MAX_BYTES) throw new Error('projekt je příliš velký (nad 15 MB), zmenši obrázky');
     return rec;
   }
@@ -158,7 +163,7 @@
   OSA.modal = (...a) => modal(...a);
   OSA.hashFor = (o = {}) => { const a = ['p=' + (curId || ATLAS)]; for (const k of ['t', 'e', 'v', 'r', 'c']) if (o[k]) a.push(k + '=' + o[k]); return '#' + a.join('&'); };
   OSA.showHome = () => { location.hash = '#projekty'; };
-  OSA.proj = { list: () => [...projects.values()], current: () => curId, server: () => SERVER, count: () => projects.size };
+  OSA.proj = { list: () => [...projects.values()], current: () => curId, server: () => SERVER, ucty: () => UCTY, count: () => projects.size };
 
   /* ---------- učitel ---------- */
   // SHA-256: vestavěná funkce prohlížeče (jen https nebo localhost), jinak záložní výpočet, aby heslo fungovalo i na školním serveru bez https
@@ -189,15 +194,20 @@
   function setTeacher(on) {
     OSA.teacher = on; document.documentElement.classList.toggle('is-teacher', on);
     try { on ? sessionStorage.setItem('osa:ucitel', '1') : sessionStorage.removeItem('osa:ucitel'); } catch { /* ignoruj */ }
-    $('#teacher-bar').hidden = !on; syncProjBtn(); $('#m-teacher').textContent = on ? '🔓 Odhlásit učitele' : '🔒 Přihlásit se jako učitel';
+    $('#teacher-bar').hidden = !on; syncProjBtn(); syncAcctUi();
     if (curId && !$('#app').hidden && OSA.project) openProject(curId); else OSA.refresh?.();
     if (!$('#home').hidden) renderHome();
     $('#m-pass').hidden = SERVER; if (on) window.OSA_TUT?.onTeacher();
+  }
+  function syncAcctUi() {
+    $('#m-teacher').textContent = UCTY ? (ACCT ? `👤 ${ACCT.jmeno} · Odhlásit se` : '👤 Přihlásit se / registrace') : (OSA.teacher ? '🔓 Odhlásit učitele' : '🔒 Přihlásit se jako učitel');
+    const cl = $('#h-cls'); if (cl) cl.hidden = !(UCTY && OSA.teacher);
   }
   let fails = 0, lockUntil = 0;
   async function serverLogin(pw) { const r = await api('prihlaseni', { method: 'POST', body: { heslo: pw } }); token = r.token; try { sessionStorage.setItem('osa:token', token); } catch { /* ignoruj */ } }
   function teacherFlow() {
     closeMenu();
+    if (UCTY) { if (ACCT) logout(); else accountDialog(); return; }
     if (OSA.teacher) { if (SERVER && token) { api('odhlaseni', { method: 'POST' }).catch(() => {}); } token = ''; try { sessionStorage.removeItem('osa:token'); } catch { /* ignoruj */ } setTeacher(false); toast('Odhlášeno z režimu učitele.'); return; }
     if (SERVER) {
       const d = modal({ title: 'Přihlášení učitele', html: '<label class="f"><span>Heslo (nastavil správce serveru)</span><input id="g-pw" type="password" autocomplete="current-password"></label>',
@@ -220,6 +230,63 @@
         if (++fails >= 5) { lockUntil = Date.now() + 30000; fails = 0; } return gerr('Špatné heslo.');
       } }, { label: 'Zrušit' }] });
     $('#g-pw', d).addEventListener('keydown', e => { if (e.key === 'Enter') d.querySelector('[data-b="0"]').click(); }); $('#g-pw', d).focus();
+  }
+  /* ---------- účty (serverový režim s účty): přihlášení, registrace, 2FA, třídy ---------- */
+  function endSession() { token = ''; try { sessionStorage.removeItem('osa:token'); } catch { /* ignoruj */ } }
+  async function logout() {
+    api('odhlaseni', { method: 'POST' }).catch(() => {}); endSession();
+    for (const [id, p] of [...projects]) if (p.kind === 'user' && p.rec?.student) { await DB.del(id); projects.delete(id); }   // lokální kopie na sdíleném počítači nezůstanou
+    ACCT = null; setTeacher(false); await loadAll(); showHome(); toast('Odhlášeno.');
+  }
+  async function afterLogin(r) {
+    token = r.token; try { sessionStorage.setItem('osa:token', token); } catch { /* ignoruj */ }
+    ACCT = { role: r.role, jmeno: r.jmeno, id: r.id };
+    if (r.role === 'zak') await syncStudent();
+    setTeacher(r.role === 'ucitel'); await loadAll(); syncAcctUi(); showHome(); toast(`Přihlášen: ${r.jmeno}.`);
+  }
+  async function syncStudent() {                   // práce žáka se ukládají k jeho účtu na serveru
+    try { for (const r of await api('prace')) { const rec = sanitizeProject(r); rec.id = r.id; await DB.put(rec); } } catch { /* offline */ }
+  }
+  function twoFaDialog(creds, setup) {
+    const d = modal({ title: 'Dvoufázové ověření', html: `<p>1. V telefonu otevři <b>Google Authenticator</b> (nebo Microsoft Authenticator, Authy), zvol „Přidat účet“ → „Zadat klíč“.</p>
+        <p>2. Jako klíč zadej: <code class="g-key">${esc(setup.secret.replace(/(.{4})/g, '$1 ').trim())}</code> (typ: podle času). <a href="${esc(setup.uri)}">Otevřít v aplikaci</a></p>
+        <p>3. Opiš sem 6místný kód, který aplikace ukazuje:</p><label class="f"><span>Kód z aplikace</span><input id="g-kod" type="text" inputmode="numeric" maxlength="7" autocomplete="one-time-code"></label>
+        <p class="muted small">Klíč si nikam nepiš ani nesděluj. Při dalších přihlášeních budeš vždy potřebovat heslo i kód z aplikace.</p>`,
+      buttons: [{ label: 'Potvrdit a přihlásit', primary: true, run: async dl => { try { await afterLogin(await api('ucet/2fa', { method: 'POST', body: { ...creds, kod: $('#g-kod', dl).value } })); } catch (e) { return gerr(e.message); } } }, { label: 'Zrušit' }] });
+    $('#g-kod', d).focus();
+  }
+  function accountDialog(tab = 0) {
+    const f = (id, label, type = 'text', extra = '') => `<label class="f"><span>${label}</span><input id="${id}" type="${type}" ${extra}></label>`;
+    const d = modal({ title: 'Účet', html: `<div class="info-tabs"><button type="button" class="btn small" data-t="0">Přihlásit se</button><button type="button" class="btn small" data-t="1">Nový žák</button><button type="button" class="btn small" data-t="2">Nový učitel</button></div>
+      <div class="info-pane" data-p="0">${f('a-login', 'Přihlašovací jméno nebo e-mail', 'text', 'autocomplete="username"')}${f('a-pw', 'Heslo', 'password', 'autocomplete="current-password"')}${f('a-kod', 'Kód z ověřovací aplikace (jen učitelé)', 'text', 'inputmode="numeric" maxlength="7" autocomplete="one-time-code"')}</div>
+      <div class="info-pane" data-p="1" hidden><p class="muted small">Kód třídy ti dá učitel. Tvoje práce se ukládají k účtu a zůstanou ti na každém zařízení.</p>${f('z-jm', 'Jméno a příjmení')}${f('z-login', 'Přihlašovací jméno', 'text', 'autocomplete="username"')}${f('z-pw', 'Heslo (aspoň 6 znaků)', 'password', 'autocomplete="new-password"')}${f('z-trida', 'Kód třídy', 'text', 'maxlength="12" autocapitalize="characters"')}</div>
+      <div class="info-pane" data-p="2" hidden><p class="muted small">Kód pro učitele ti dá správce serveru. Po registraci si nastavíš dvoufázové ověření v Google Authenticatoru.</p>${f('u-jm', 'Jméno a příjmení')}${f('u-login', 'E-mail nebo přihlašovací jméno', 'text', 'autocomplete="username"')}${f('u-pw', 'Heslo (aspoň 8 znaků)', 'password', 'autocomplete="new-password"')}${f('u-kod', 'Kód pro učitele', 'password')}</div>`,
+      buttons: [{ label: 'Pokračovat', primary: true, run: async dl => {
+        const t = +dl.dataset.tab || 0, v = id => $('#' + id, dl).value;
+        try {
+          if (t === 0) {
+            const body = { login: v('a-login'), heslo: v('a-pw'), kod: v('a-kod') }, r = await api('ucet/prihlaseni', { method: 'POST', body });
+            if (r.krok === '2fa') { dl.close(); twoFaDialog({ login: body.login, heslo: body.heslo }, r); return false; }
+            await afterLogin(r);
+          } else if (t === 1) await afterLogin(await api('ucet/registrace', { method: 'POST', body: { role: 'zak', jmeno: v('z-jm'), login: v('z-login'), heslo: v('z-pw'), trida: v('z-trida') } }));
+          else { const body = { role: 'ucitel', jmeno: v('u-jm'), login: v('u-login'), heslo: v('u-pw'), kod: v('u-kod') }, r = await api('ucet/registrace', { method: 'POST', body }); dl.close(); twoFaDialog({ login: body.login, heslo: body.heslo }, r); return false; }
+        } catch (e) { return gerr(e.message); }
+      } }, { label: 'Zrušit' }] });
+    const tabs = d.querySelector('.info-tabs'), show = i => { d.dataset.tab = i; tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.t === i))); d.querySelectorAll('[data-p]').forEach(p => { p.hidden = +p.dataset.p !== i; }); };
+    tabs.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) show(+b.dataset.t); }); show(tab);
+    d.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') d.querySelector('[data-b="0"]').click(); });
+  }
+  async function classesDialog() {
+    let list = []; try { list = await api('tridy'); } catch (e) { toast(e.message); return; }
+    const draw = d => { $('#g-cls', d).innerHTML = list.length ? `<div class="tbl">${list.map(t => `<div class="tr"><span><b>${esc(t.name)}</b><small>${t.zaku} žáků</small></span><span class="g-code">${esc(t.code)}</span><button type="button" class="btn small danger" data-rm="${esc(t.id)}">✕</button></div>`).join('')}</div>` : '<p class="muted">Zatím nemáš žádnou třídu.</p>'; };
+    const d = modal({ title: 'Třídy a kódy', wide: true, html: `<p class="muted small">Žáci se při registraci zadají kód své třídy a pak vidí tvoje projekty a mohou ti odevzdávat práce.</p><div id="g-cls"></div><div class="sub-top"><input id="g-cn" type="text" maxlength="40" placeholder="Název třídy, např. 8.A"><button id="g-ca" class="btn small primary" type="button">Přidat třídu</button></div>`, buttons: [{ label: 'Zavřít', primary: true }] });
+    draw(d); const g = $('.gen-body', d);
+    g.addEventListener('click', async e => {
+      try {
+        if (e.target.closest('#g-ca')) { const n = $('#g-cn', d).value.trim(); if (!n) return; list.push({ ...(await api('tridy', { method: 'POST', body: { name: n } })), zaku: 0 }); $('#g-cn', d).value = ''; draw(d); }
+        const r = e.target.closest('[data-rm]'); if (r && confirm('Smazat třídu? Žákům s tímto kódem se už nepůjde registrovat.')) { await api('tridy/' + r.dataset.rm, { method: 'DELETE' }); list = list.filter(t => t.id !== r.dataset.rm); draw(d); }
+      } catch (err) { gerr(err.message); }
+    });
   }
   function passwordDialog() {      // změna hesla a vytvoření hesla pro všechna zařízení třídy
     closeMenu();
@@ -296,6 +363,7 @@
           <div id="h-menu" class="dd-menu right" hidden role="menu">
             <button id="h-imp" type="button" role="menuitem">📥 Importovat projekt</button>
             <button id="h-cats" class="teacher-only" type="button" role="menuitem">🗂 Kategorie</button>
+            <button id="h-cls" class="teacher-only" type="button" role="menuitem" ${UCTY && OSA.teacher ? '' : 'hidden'}>👥 Třídy a kódy</button>
             <button id="h-sub" class="teacher-only" type="button" role="menuitem">📤 Odevzdané práce</button>
             <button id="h-res" class="teacher-only" type="button" role="menuitem">📊 Výsledky kvízu</button>
             <div class="dd-sep"></div>
@@ -304,7 +372,7 @@
           </div></div>
         <input id="h-file" type="file" accept=".json,application/json" multiple hidden></div></div>
       ${all.map(c => { const ps = list.filter(p => p.category === c); if (!ps.length && !teacher) return ''; return `<section class="home-cat"><h3>${esc(c)}</h3><div class="tiles">${ps.map(tile).join('') || '<p class="muted small">Zatím žádný projekt.</p>'}</div></section>`; }).join('')}
-      <p class="muted small home-note">${SERVER ? 'Projekty učitele jsou uložené na školním serveru a žáci je vidí hned.' : 'Projekty vytvořené učitelem jsou uložené v jeho zařízení. Žákům je pošle souborem, odkazem nebo je zveřejní pro celou třídu.'}</p>`;
+      <p class="muted small home-note">${UCTY ? (ACCT ? `Přihlášen: ${esc(ACCT.jmeno)}. Tvoje práce se ukládají k účtu na školním serveru.` : 'Přihlas se v nabídce ⚙ (👤), aby se ti práce ukládaly k účtu a mohl(a) jsi odevzdávat.') : SERVER ? 'Projekty učitele jsou uložené na školním serveru a žáci je vidí hned.' : 'Projekty vytvořené učitelem jsou uložené v jeho zařízení. Žákům je pošle souborem, odkazem nebo je zveřejní pro celou třídu.'}</p>`;
     OSA.dropdown($('#h-more'), $('#h-menu'));
   }
   $('#home').addEventListener('click', e => {
@@ -313,6 +381,7 @@
     else if (m) tileMenu(m.dataset.menu);
     else if (e.target.closest('#h-new')) newProjectDialog();
     else if (e.target.closest('#h-cats')) categoriesDialog();
+    else if (e.target.closest('#h-cls')) classesDialog();
     else if (e.target.closest('#h-sub')) submissionsDialog();
     else if (e.target.closest('#h-res')) resultsDialog();
     else if (e.target.closest('#h-info')) window.OSA_TUT?.info();
@@ -325,7 +394,7 @@
   });
   async function addUser(rec) {
     const kind = SERVER && OSA.teacher && !rec.student ? 'server' : 'user';
-    if (kind === 'server') await api('projekty/' + rec.id, { method: 'PUT', body: rec }); else await DB.put(rec);
+    if (kind === 'server') await api('projekty/' + rec.id, { method: 'PUT', body: rec }); else { await DB.put(rec); if (accStudent() && rec.student) await api('prace/' + rec.id, { method: 'PUT', body: rec }).catch(() => {}); }
     projects.set(rec.id, { id: rec.id, name: rec.name, category: rec.category, cover: rec.cover, kind, rec }); if (!cats.includes(rec.category)) { cats.push(rec.category); store.set('kategorie', cats); } renderHome(); }
 
   function tileMenu(id) {
@@ -343,7 +412,7 @@
   }
   async function removeProject(id) {
     const p = projects.get(id); if (!p || (p.kind !== 'user' && p.kind !== 'server')) return;
-    modal({ title: 'Smazat projekt?', html: `<p>Projekt „${esc(p.name)}“ a všechny jeho události se smažou z tohoto zařízení. Nejdřív ho případně exportuj.</p>`, buttons: [{ label: 'Smazat', danger: true, run: async () => { if (p.kind === 'server') await api('projekty/' + id, { method: 'DELETE' }); else await DB.del(id); projects.delete(id); localStorage.removeItem('osa:filters:' + id); renderHome(); } }, { label: 'Zrušit' }] });
+    modal({ title: 'Smazat projekt?', html: `<p>Projekt „${esc(p.name)}“ a všechny jeho události se smažou z tohoto zařízení. Nejdřív ho případně exportuj.</p>`, buttons: [{ label: 'Smazat', danger: true, run: async () => { if (p.kind === 'server') await api('projekty/' + id, { method: 'DELETE' }); else { await DB.del(id); if (accStudent() && p.rec?.student) api('prace/' + id, { method: 'DELETE' }).catch(() => {}); } projects.delete(id); localStorage.removeItem('osa:filters:' + id); renderHome(); } }, { label: 'Zrušit' }] });
   }
   async function duplicate(id) {
     const p = projects.get(id); if (!p) return; let src;
@@ -500,7 +569,8 @@
   $('#act-submit').addEventListener('click', () => submitDialog());
   function startAssignment(id) {
     const info = projects.get(id); if (!info?.rec) return;
-    const d = modal({ title: 'Vytvořit moji osu', html: `<p>Vytvoří se tvoje vlastní kopie projektu „${esc(info.name)}“. Můžeš ji upravovat a potom odevzdat učiteli.</p><label class="f"><span>Tvoje jméno</span><input id="g-jm" type="text" maxlength="60" value="${esc(store.get('zak', ''))}" placeholder="např. Jana Nováková"></label>`,
+    if (UCTY && !accStudent()) { toast('Nejdřív se přihlas jako žák.'); accountDialog(0); return; }
+    const d = modal({ title: 'Vytvořit moji osu', html: `<p>Vytvoří se tvoje vlastní kopie projektu „${esc(info.name)}“. Můžeš ji upravovat a potom odevzdat učiteli.</p><label class="f"><span>Tvoje jméno</span><input id="g-jm" type="text" maxlength="60" value="${esc(ACCT?.jmeno || store.get('zak', ''))}" ${accStudent() ? 'readonly' : ''} placeholder="např. Jana Nováková"></label>`,
       buttons: [{ label: 'Vytvořit', primary: true, run: async dl => {
         const jm = clean($('#g-jm', dl).value, 60); if (!jm) return gerr('Napiš své jméno.'); store.set('zak', jm);
         const src = JSON.parse(JSON.stringify(info.rec)); delete src.assignment; src.name = `${info.name} (${jm})`; src.student = { name: jm, from: id };
@@ -510,7 +580,8 @@
   }
   function submitDialog() {
     const info = projects.get(curId); if (!info?.rec?.student) return; const rec = info.rec;
-    const d = modal({ title: 'Odevzdat práci', html: `<p>Práce „${esc(rec.name)}“ (${rec.events.length} událostí).</p><label class="f"><span>Tvoje jméno</span><input id="g-jm" type="text" maxlength="60" value="${esc(rec.student.name)}"></label><p class="muted small">${SERVER ? 'Práce se odešle učiteli na školní server.' : 'Stáhne se soubor, který pošli učiteli. Učitel ho v aplikaci otevře tlačítkem Importovat.'}</p>`,
+    if (UCTY && !accStudent()) { toast('K odevzdání se přihlas jako žák.'); accountDialog(0); return; }
+    const d = modal({ title: 'Odevzdat práci', html: `<p>Práce „${esc(rec.name)}“ (${rec.events.length} událostí).</p><label class="f"><span>Tvoje jméno</span><input id="g-jm" type="text" maxlength="60" value="${esc(rec.student.name)}"></label><p class="muted small">${UCTY ? 'Práce se odešle učiteli do složky tohoto úkolu. Odevzdat ji můžeš i znovu, učitel uvidí poslední verzi.' : SERVER ? 'Práce se odešle učiteli na školní server.' : 'Stáhne se soubor, který pošli učiteli. Učitel ho v aplikaci otevře tlačítkem Importovat.'}</p>`,
       buttons: [{ label: SERVER ? 'Odeslat' : 'Stáhnout soubor', primary: true, run: async dl => {
         const jm = clean($('#g-jm', dl).value, 60); if (!jm) return gerr('Napiš své jméno.'); store.set('zak', jm); rec.student.name = jm; rec.student.submitted = new Date().toISOString(); persist(rec);
         if (SERVER) { await api('odevzdani', { method: 'POST', body: rec }); toast('Práce je odevzdaná. Díky!'); } else { download(slug(jm + '-' + rec.name) + '.osa.json', exportText(rec)); toast('Soubor je stažený. Pošli ho učiteli.'); }
@@ -518,7 +589,14 @@
     $('#g-jm', d).select();
   }
   /* ---------- odevzdané práce: seznam jmen, poznámky, stav zobrazení ---------- */
-  const odev = { get: () => store.get('odev', {}), set(id, patch) { const m = odev.get(); m[id] = { ...(m[id] || {}), ...patch }; store.set('odev', m); } };
+  const metaCache = {};                            // v režimu s účty se poznámky a stav „zobrazeno“ ukládají na server
+  const odev = {
+    get: () => (UCTY ? metaCache : store.get('odev', {})),
+    set(id, patch) {
+      if (UCTY) { const [pid, uid] = id.replace(/^s:/, '').split('~'); metaCache[id] = { ...(metaCache[id] || {}), ...patch }; if (pid && uid) api(`odevzdani/${pid}~${uid}/meta`, { method: 'PUT', body: patch }).catch(() => {}); return; }
+      const m = odev.get(); m[id] = { ...(m[id] || {}), ...patch }; store.set('odev', m);
+    },
+  };
   const subKey = rec => rec.sid ? 's:' + rec.sid : rec.id;
   function markSeen(rec) { if (!rec?.student) return; const k = subKey(rec); if (!odev.get()[k]?.seen) odev.set(k, { seen: new Date().toISOString() }); }
   async function importFiles(files) {              // více souborů najednou
@@ -529,7 +607,30 @@
     toast(`Přidáno prací: ${ok}${bad ? ', nezdařilo se: ' + bad : ''}.`);
     return ok;
   }
+  async function submissionsAccounts() {         // odevzdané práce rozdělené podle úkolů (každý úkol má na serveru vlastní složku)
+    let list = []; try { list = await api('odevzdani'); } catch (e) { toast(e.message); return; }
+    for (const s of list) metaCache['s:' + s.id] = s.meta || {};
+    const draw = d => {
+      const groups = new Map(); for (const s of list) { if (!groups.has(s.ukolId)) groups.set(s.ukolId, { name: s.ukol, items: [] }); groups.get(s.ukolId).items.push(s); }
+      const m = odev.get();
+      $('#g-sub', d).innerHTML = list.length ? [...groups.values()].map(g => { g.items.sort((a, b) => (a.student?.name || '').localeCompare(b.student?.name || '', 'cs')); const seen = g.items.filter(s => m['s:' + s.id]?.seen).length;
+        return `<section class="sub-group"><h4>${esc(g.name)} <small class="muted">zobrazeno ${seen} z ${g.items.length}</small></h4><div class="subs">${g.items.map(s => { const k = 's:' + s.id, mm = m[k] || {};
+          return `<div class="sub"><div class="sub-h"><button type="button" class="sub-name" data-id="${esc(s.id)}"><b>${esc(s.student?.name || '?')}</b><small>${s.events} událostí · ${esc((s.student?.submitted || '').slice(0, 10))}</small></button><span class="sub-state ${mm.seen ? 'seen' : 'new'}">${mm.seen ? 'Zobrazeno ✓' : 'Nové'}</span><button type="button" class="btn small danger" data-rm="${esc(s.id)}" title="Smazat">✕</button></div><textarea class="sub-note" rows="2" maxlength="1000" placeholder="Poznámka k žákovi…" data-note="${esc(k)}">${esc(mm.note || '')}</textarea></div>`; }).join('')}</div></section>`; }).join('')
+        : '<p class="muted">Zatím nic neodevzdáno. Žáci tvé třídy odevzdávají v projektu s úkolem.</p>';
+    };
+    const d = modal({ title: 'Odevzdané práce', wide: true, html: '<div id="g-sub"></div>', buttons: [{ label: 'Zavřít', primary: true }] });
+    draw(d); const g = $('.gen-body', d);
+    g.addEventListener('input', e => { const t = e.target.closest('[data-note]'); if (t) odev.set(t.dataset.note, { note: t.value }); });
+    g.addEventListener('click', async e => {
+      const o = e.target.closest('.sub-name'), r = e.target.closest('[data-rm]');
+      try {
+        if (o) { const rec = sanitizeProject(await api('odevzdani/' + o.dataset.id)); rec.sid = o.dataset.id; rec.id = 'sub-' + o.dataset.id.replace(/[^\w-]/g, '-'); await addUser(rec); markSeen(rec); d.close(); location.hash = '#p=' + rec.id; }
+        else if (r && confirm('Smazat odevzdanou práci?')) { await api('odevzdani/' + r.dataset.rm, { method: 'DELETE' }); list = list.filter(s => s.id !== r.dataset.rm); draw(d); }
+      } catch (err) { gerr(err.message); }
+    });
+  }
   async function submissionsDialog() {
+    if (UCTY) return submissionsAccounts();
     let remote = []; if (SERVER) { try { remote = await api('odevzdani'); } catch (e) { toast(e.message); return; } }
     const rows = () => {
       const local = [...projects.values()].filter(p => p.kind === 'user' && p.rec?.student).map(p => ({ key: subKey(p.rec), pid: p.id, who: p.rec.student.name, name: p.rec.name, n: p.rec.events.length, date: (p.rec.student.submitted || '').slice(0, 10) }));
@@ -602,10 +703,10 @@
   /* ---------- start ---------- */
   (async () => {
     try { const r = await fetch('data/ucitel.json', { cache: 'no-cache' }); if (r.ok) { const c = await r.json(); if (c?.salt && c?.hash) teacherCfg = c; } } catch { /* soubor není */ }
-    try { const st = await Promise.race([fetch('api/stav', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)), new Promise(r => setTimeout(() => r(null), 2500))]); SERVER = !!st?.server; } catch { SERVER = false; }
-    if (SERVER && token) { try { await api('ja'); } catch { token = ''; try { sessionStorage.removeItem('osa:token'); } catch { /* ignoruj */ } } }
+    try { const st = await Promise.race([fetch('api/stav', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)), new Promise(r => setTimeout(() => r(null), 2500))]); SERVER = !!st?.server; UCTY = !!st?.ucty; } catch { SERVER = false; }
+    if (SERVER && token) { try { const me = await api('ja'); if (UCTY) { ACCT = { role: me.role, jmeno: me.jmeno, id: me.id }; if (me.role === 'zak') await syncStudent(); } } catch { endSession(); } }
     await loadAll(); syncSkin(); $('#m-pass').hidden = SERVER || !OSA.teacher;
-    try { if (sessionStorage.getItem('osa:ucitel') === '1' && (SERVER ? token : activeCfg())) setTeacher(true); } catch { /* ignoruj */ }
+    try { if (UCTY) { if (ACCT?.role === 'ucitel') setTeacher(true); else syncAcctUi(); } else if (sessionStorage.getItem('osa:ucitel') === '1' && (SERVER ? token : activeCfg())) setTeacher(true); } catch { /* ignoruj */ }
     window.addEventListener('hashchange', route);
     await route();
   })();

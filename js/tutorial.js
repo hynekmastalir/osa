@@ -151,7 +151,14 @@
       <li>🧠 <b>Kvíz</b> s výsledky pro učitele, 🗺 mapa, porovnání, osobnosti a svátky v Atlasu náboženství.</li>
       <li>🖨 <b>Pracovní list</b> k tisku, export do PNG a sdílení odkazem nebo souborem.</li>
       <li>🌙 Tmavý i světlý vzhled, funguje i offline a jde ho dát na školní server.</li></ul>`;
-  const storage = server => server
+  const storage = (server, ucty) => ucty
+    ? `<ul class="welcome">
+      <li>👤 <b>Každý má účet</b> na školním serveru. Učitel se přihlašuje heslem a kódem z Google Authenticatoru, žák heslem.</li>
+      <li>💾 <b>Práce se ukládají samy</b> k účtu na serveru. Po přihlášení je máš na každém zařízení.</li>
+      <li>📁 <b>Každý úkol má vlastní složku</b> odevzdaných prací, takže se nemíchají. Učitel je vidí rozdělené podle úkolů, s poznámkou a stavem „zobrazeno“.</li>
+      <li>🔒 Učitel vidí jen práce svých úkolů, žák jen své práce a projekty svého učitele.</li>
+      <li>💽 <b>Záloha:</b> stačí zkopírovat datovou složku serveru (<code>DATA_DIR</code>).</li></ul>`
+    : server
     ? `<ul class="welcome">
       <li>🖥 <b>Projekty učitele</b> jsou na školním serveru ve složce <code>projekty/</code> (uvnitř datové složky serveru, <code>DATA_DIR</code>). Žáci je vidí hned, jen ke čtení.</li>
       <li>📥 <b>Odevzdané práce</b> a <b>výsledky kvízu</b> se ukládají na server (<code>odevzdani/</code>, <code>vysledky.jsonl</code>). Vidí je jen přihlášený učitel.</li>
@@ -174,10 +181,10 @@
       <li>Učitel práce prohlíží, píše poznámky a v kvízu sleduje výsledky.</li></ol>`;
   function info(first) {
     if (S || !OSA.modal) return; store.set('welcome', true);
-    const server = !!OSA.proj?.server?.();
+    const server = !!OSA.proj?.server?.(), ucty = !!OSA.proj?.ucty?.();
     const d = OSA.modal({ title: first ? 'Co všechno aplikace umí' : 'Info o aplikaci', wide: true,
       html: `<div class="info-tabs" role="tablist"><button type="button" class="btn small" data-t="0" aria-pressed="true">Co umí</button><button type="button" class="btn small" data-t="1" aria-pressed="false">Kam se ukládají soubory</button><button type="button" class="btn small" data-t="2" aria-pressed="false">Jak to funguje</button></div>
-        <div class="info-pane">${FEATURES}</div><div class="info-pane" hidden>${storage(server)}</div><div class="info-pane" hidden>${HOW}</div>`,
+        <div class="info-pane">${FEATURES}</div><div class="info-pane" hidden>${storage(server, ucty)}</div><div class="info-pane" hidden>${HOW}</div>`,
       buttons: [{ label: 'Zavřít' }, { label: 'Spustit tutoriál', primary: true, run: () => { setTimeout(() => start('zak'), 250); } }] });
     const tabs = d.querySelector('.info-tabs'), panes = d.querySelectorAll('.info-pane');
     tabs.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; tabs.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); panes.forEach((p, i) => { p.hidden = i !== +b.dataset.t; }); });

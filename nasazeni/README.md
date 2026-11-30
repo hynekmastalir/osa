@@ -27,6 +27,16 @@ PORT=8080 DATA_DIR=/var/lib/osy node server/server.js
 - Data jsou v `DATA_DIR` (složky `projekty`, `odevzdani`, soubor `ucitel.json`, `vysledky.jsonl`). **Zálohuj tuto složku.**
 - Trvalý běh: `nasazeni/osy.service` (systemd).
 
+### Režim s účty (volitelný, doporučený pro školu)
+Zapne se jednou: `node server/server.js --kod-ucitelu "tajny-kod-pro-ucitele"` (v Dockeru proměnná `UCITELE_KOD`).
+- **Učitel** se zaregistruje svým e-mailem nebo jménem, heslem a **kódem pro učitele** (ten mu dá správce) a nastaví **dvoufázové ověření** v Google Authenticatoru (nebo Microsoft Authenticatoru, Authy): zadá v aplikaci klíč a opíše 6místný kód. Při každém přihlášení pak zadává heslo i kód. Ověření běží na serveru podle RFC 6238 (TOTP), nepotřebuje internet ani e-mail.
+- Učitel vytvoří **třídu** (Více ▾ → Třídy a kódy) a dostane její kód, který dá žákům.
+- **Žák** se zaregistruje se jménem, heslem a kódem třídy. Vidí projekty svého učitele, jeho rozpracované práce se ukládají k účtu a zůstanou mu na každém zařízení.
+- Odevzdané práce jsou ve složkách podle úkolů (`odevzdani/<úkol>/<žák>.json`), takže se nemíchají. Učitel je vidí rozdělené podle úkolů, s poznámkou a stavem „zobrazeno“, a vidí jen práce svých úkolů.
+- Data: `ucty/` (hesla zahashovaná scryptem), `tridy/`, `projekty/`, `prace/<žák>/`, `odevzdani/`. Zálohuj celou `DATA_DIR`.
+- Přihlášení přes Google účet ani ověření e-mailem aplikace neumí (vyžadovalo by Google OAuth nebo poštovní server školy).
+- Zapomenuté heslo učitele zatím obnoví jen správce: smazat soubor účtu v `ucty/` a učitel se zaregistruje znovu (jeho projekty zůstanou ve složce `projekty/`).
+
 ## C) Docker
 ```
 docker compose up -d --build        # heslo nastav v docker-compose.yml (UCITEL_HESLO)

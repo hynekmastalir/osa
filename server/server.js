@@ -3,7 +3,9 @@
    Dělá dvě věci: 1) vydává aplikaci (statické soubory), 2) ukládá projekty, odevzdané práce a výsledky kvízu do složky se soubory.
    Spuštění:  node server/server.js            (port 8080)
    Heslo učitele:  node server/server.js --heslo "tajne-heslo"     (uloží se zašifrované, pak server spusť normálně)
-   Nastavení přes prostředí: PORT, DATA_DIR (kam se ukládají data), UCITEL_HESLO (heslo při prvním startu). */
+   Nastavení přes prostředí: PORT, DATA_DIR (kam se ukládají data), UCITEL_HESLO (heslo při prvním startu).
+   Účty (volitelně): node server/server.js --kod-ucitelu "tajny-kod"   zapne režim s účty. Učitelé se registrují tímto kódem a mají
+   dvoufázové ověření (Google Authenticator), žáci se registrují kódem třídy od učitele. Proměnná UCITELE_KOD dělá totéž při prvním startu. */
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 
@@ -15,7 +17,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 const MAX_PROJECT = 25 * 1024 * 1024, MAX_SUBMIT = 12 * 1024 * 1024, TOKEN_TTL = 8 * 3600 * 1000;
 const ID = /^[A-Za-z0-9_-]{1,48}$/;
 
-for (const d of ['projekty', 'odevzdani']) fs.mkdirSync(path.join(DATA, d), { recursive: true });
+for (const d of ['projekty', 'odevzdani', 'ucty', 'tridy', 'prace']) fs.mkdirSync(path.join(DATA, d), { recursive: true });
 
 /* ---------- heslo učitele (scrypt) ---------- */
 const PASS_FILE = path.join(DATA, 'ucitel.json');
@@ -42,11 +44,41 @@ function limited(map, key, max, windowMs) {            // true = limit překroč
   const now = Date.now(), arr = (map.get(key) || []).filter(t => now - t < windowMs);
   arr.push(now); map.set(key, arr); return arr.length > max;
 }
-function isTeacher(req) {
-  const m = /^Bearer ([a-f0-9]{48})$/.exec(req.headers.authorization || ''); if (!m) return false;
-  const exp = tokens.get(m[1]); if (!exp || exp < Date.now()) { tokens.delete(m[1]); return false; } return true;
+function who(req) {                                    // přihlášený uživatel { role, uid } nebo null
+  const m = /^Bearer ([a-f0-9]{48})$/.exec(req.headers.authorization || ''); if (!m) return null;
+  const t = tokens.get(m[1]); if (!t || t.exp < Date.now()) { tokens.delete(m[1]); return null; } return t;
 }
-setInterval(() => { const n = Date.now(); for (const [t, e] of tokens) if (e < n) tokens.delete(t); }, 600000).unref();
+const isTeacher = req => who(req)?.role === 'ucitel';
+const newToken = (role, uid) => { const token = crypto.randomBytes(24).toString('hex'); tokens.set(token, { exp: Date.now() + TOKEN_TTL, role, uid }); return token; };
+setInterval(() => { const n = Date.now(); for (const [t, e] of tokens) if (e.exp < n) tokens.delete(t); }, 600000).unref();
+
+/* ---------- účty: učitelé s dvoufázovým ověřením (TOTP), žáci s kódem třídy ---------- */
+const CFG_FILE = path.join(DATA, 'ucty-config.json');
+const argKod = process.argv.indexOf('--kod-ucitelu');
+if (argKod > 0) {
+  const k = process.argv[argKod + 1]; if (!k || k.length < 6) { console.error('Kód pro učitele musí mít aspoň 6 znaků.'); process.exit(1); }
+  fs.writeFileSync(CFG_FILE, JSON.stringify({ kod: hashPassword(k) }), { mode: 0o600 }); console.log('Režim s účty je zapnutý. Server teď spusť bez --kod-ucitelu.'); process.exit(0);
+}
+if (!fs.existsSync(CFG_FILE) && process.env.UCITELE_KOD && process.env.UCITELE_KOD.length >= 6) fs.writeFileSync(CFG_FILE, JSON.stringify({ kod: hashPassword(process.env.UCITELE_KOD) }), { mode: 0o600 });
+const UCTY = fs.existsSync(CFG_FILE);
+const checkHash = (pw, c) => { try { const a = Buffer.from(crypto.scryptSync(String(pw), c.salt, 32).toString('hex')), b = Buffer.from(c.hash); return a.length === b.length && crypto.timingSafeEqual(a, b); } catch { return false; } };
+const accFile = id => path.join(DATA, 'ucty', id + '.json');
+const accounts = new Map(), byLogin = new Map();       // id -> účet, přihlašovací jméno -> id
+if (UCTY) for (const f of fs.readdirSync(path.join(DATA, 'ucty'))) if (f.endsWith('.json')) { try { const a = readJsonSafe(path.join(DATA, 'ucty', f)); accounts.set(a.id, a); byLogin.set(a.login, a.id); } catch { /* přeskočit */ } }
+function readJsonSafe(file) { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+const saveAcc = a => { fs.writeFileSync(accFile(a.id), JSON.stringify(a), { mode: 0o600 }); accounts.set(a.id, a); byLogin.set(a.login, a.id); };
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+function b32(buf) { let bits = 0, v = 0, out = ''; for (const b of buf) { v = (v << 8) | b; bits += 8; while (bits >= 5) { out += B32[(v >>> (bits - 5)) & 31]; bits -= 5; } } if (bits) out += B32[(v << (5 - bits)) & 31]; return out; }
+function unb32(s) { let bits = 0, v = 0; const out = []; for (const ch of s) { const i = B32.indexOf(ch); if (i < 0) continue; v = (v << 5) | i; bits += 5; if (bits >= 8) { out.push((v >>> (bits - 8)) & 255); bits -= 8; } } return Buffer.from(out); }
+function totp(secret, t = Date.now()) {               // RFC 6238: SHA-1, 30 s, 6 číslic
+  const ctr = Buffer.alloc(8); ctr.writeBigUInt64BE(BigInt(Math.floor(t / 30000)));
+  const h = crypto.createHmac('sha1', unb32(secret)).update(ctr).digest(), o = h[19] & 15;
+  return String(((h[o] & 127) << 24 | h[o + 1] << 16 | h[o + 2] << 8 | h[o + 3]) % 1000000).padStart(6, '0');
+}
+const totpOk = (secret, code) => { const c = String(code || '').replace(/\s/g, ''); return /^\d{6}$/.test(c) && [-30000, 0, 30000].some(d => c === totp(secret, Date.now() + d)); };
+const userId = () => 'u' + crypto.randomBytes(6).toString('hex');
+const normLogin = s => str(s, 60).toLowerCase();
+const classCode = () => { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 6; i++) s += A[crypto.randomInt(A.length)]; return s; };
 
 /* ---------- pomocné funkce ---------- */
 function send(res, code, body, headers = {}) {
@@ -75,37 +107,151 @@ function validProject(p) {
 async function api(req, res, url) {
   const parts = url.pathname.replace(/^\/api\/?/, '').split('/').filter(Boolean), m = req.method;
   const teacher = () => { if (isTeacher(req)) return true; err(res, 401, 'Tuhle akci smí jen přihlášený učitel.'); return false; };
+  const me = who(req), acc = me && UCTY ? accounts.get(me.uid) : null;
+  const pdir = path.join(DATA, 'projekty');
+  const projOwner = id => { try { return readJsonSafe(path.join(pdir, id + '.json')).owner || null; } catch { return null; } };
+  const mayRead = p => !UCTY || (acc && ((acc.role === 'ucitel' && p.owner === acc.id) || (acc.role === 'zak' && p.owner === acc.ucitel)));
 
-  if (parts[0] === 'ja' && m === 'GET') return isTeacher(req) ? send(res, 200, { ucitel: true }) : err(res, 401, 'Nejsi přihlášen.');
-  if (parts[0] === 'stav' && m === 'GET') return send(res, 200, { server: true, verze: 1, ucitelNastaven: hasPassword() });
+  if (parts[0] === 'ja' && m === 'GET') {
+    if (!me) return err(res, 401, 'Nejsi přihlášen.');
+    return send(res, 200, UCTY && acc ? { ucitel: acc.role === 'ucitel', role: acc.role, jmeno: acc.jmeno, id: acc.id } : { ucitel: true });
+  }
+  if (parts[0] === 'stav' && m === 'GET') return send(res, 200, { server: true, verze: 2, ucty: UCTY, ucitelNastaven: UCTY || hasPassword() });
 
-  if (parts[0] === 'prihlaseni' && m === 'POST') {
+  /* --- účty --- */
+  if (parts[0] === 'ucet' && UCTY) {
+    const tokenFor = a => ({ token: newToken(a.role, a.id), role: a.role, jmeno: a.jmeno, id: a.id, platnost: TOKEN_TTL / 1000 });
+    const setup = a => ({ krok: '2fa', secret: a.totp.secret, uri: `otpauth://totp/Casove%20osy:${encodeURIComponent(a.login)}?secret=${a.totp.secret}&issuer=Casove%20osy` });
+    if (parts[1] === 'registrace' && m === 'POST') {
+      if (limited(hits, 'r' + ip(req), 15, 3600000)) return err(res, 429, 'Příliš mnoho registrací, zkus to později.');
+      const b = await readBody(req, 4096), login = normLogin(b.login), jmeno = str(b.jmeno, 60), heslo = String(b.heslo || '');
+      if (login.length < 3) return err(res, 400, 'Přihlašovací jméno nebo e-mail má mít aspoň 3 znaky.');
+      if (!jmeno) return err(res, 400, 'Napiš své jméno.');
+      if (byLogin.has(login)) return err(res, 409, 'Tohle přihlašovací jméno už existuje.');
+      if (b.role === 'ucitel') {
+        if (heslo.length < 8) return err(res, 400, 'Heslo učitele musí mít aspoň 8 znaků.');
+        if (limited(fails, 'k' + ip(req), 8, 60000)) return err(res, 429, 'Příliš mnoho pokusů, zkus to za minutu.');
+        let cfg; try { cfg = readJsonSafe(CFG_FILE); } catch { return err(res, 503, 'Server nemá nastavený kód pro učitele.'); }
+        if (!checkHash(b.kod, cfg.kod)) return err(res, 403, 'Kód pro učitele není správný (zeptej se správce serveru).');
+        const a = { id: userId(), role: 'ucitel', login, jmeno, pass: hashPassword(heslo), totp: { secret: b32(crypto.randomBytes(20)), on: false }, created: Date.now() };
+        saveAcc(a); return send(res, 200, setup(a));
+      }
+      if (heslo.length < 6) return err(res, 400, 'Heslo musí mít aspoň 6 znaků.');
+      if (limited(fails, 'k' + ip(req), 8, 60000)) return err(res, 429, 'Příliš mnoho pokusů, zkus to za minutu.');
+      const code = str(b.trida, 12).toUpperCase(); let cls = null;
+      for (const f of fs.readdirSync(path.join(DATA, 'tridy'))) { try { const t = readJsonSafe(path.join(DATA, 'tridy', f)); if (t.code === code) cls = t; } catch { /* přeskočit */ } }
+      if (!cls) return err(res, 403, 'Kód třídy není správný (zeptej se učitele).');
+      const a = { id: userId(), role: 'zak', login, jmeno, pass: hashPassword(heslo), trida: cls.id, ucitel: cls.owner, created: Date.now() };
+      saveAcc(a); return send(res, 200, tokenFor(a));
+    }
+    if ((parts[1] === 'prihlaseni' || parts[1] === '2fa') && m === 'POST') {
+      const b = await readBody(req, 4096), login = normLogin(b.login);
+      if (limited(fails, 'p' + ip(req) + login, 8, 60000)) return err(res, 429, 'Příliš mnoho pokusů, zkus to za minutu.');
+      const a = accounts.get(byLogin.get(login));
+      if (!a || !checkHash(b.heslo, a.pass)) return err(res, 401, 'Špatné jméno nebo heslo.');
+      if (a.role === 'ucitel') {
+        if (!a.totp.on) {                                        // dokončení registrace: ověří první kód z aplikace
+          if (parts[1] === 'prihlaseni' && !b.kod) return send(res, 200, setup(a));
+          if (!totpOk(a.totp.secret, b.kod)) return err(res, 401, 'Kód z aplikace není správný.');
+          a.totp.on = true; saveAcc(a); return send(res, 200, tokenFor(a));
+        }
+        if (!totpOk(a.totp.secret, b.kod)) return err(res, 401, 'Kód z ověřovací aplikace chybí nebo není správný.');
+      }
+      return send(res, 200, tokenFor(a));
+    }
+    if (parts[1] === 'heslo' && m === 'POST') {
+      if (!acc) return err(res, 401, 'Nejsi přihlášen.'); const b = await readBody(req, 4096);
+      if (!checkHash(b.stare, acc.pass)) return err(res, 401, 'Staré heslo není správné.'); if (String(b.nove || '').length < (acc.role === 'ucitel' ? 8 : 6)) return err(res, 400, 'Nové heslo je příliš krátké.');
+      acc.pass = hashPassword(String(b.nove)); saveAcc(acc); return send(res, 200, { ok: true });
+    }
+  }
+  if (parts[0] === 'tridy' && UCTY) {                              // třídy učitele a jejich kódy
+    if (!acc || acc.role !== 'ucitel') return err(res, 401, 'Třídy smí spravovat jen přihlášený učitel.');
+    const dir = path.join(DATA, 'tridy');
+    if (!parts[1] && m === 'GET') {
+      const out = []; for (const f of fs.readdirSync(dir)) { try { const t = readJsonSafe(path.join(dir, f)); if (t.owner === acc.id) out.push({ ...t, zaku: [...accounts.values()].filter(x => x.trida === t.id).length }); } catch { /* přeskočit */ } }
+      return send(res, 200, out);
+    }
+    if (!parts[1] && m === 'POST') {
+      const b = await readBody(req, 2048), name = str(b.name, 40); if (!name) return err(res, 400, 'Napiš název třídy.');
+      const t = { id: 't' + crypto.randomBytes(5).toString('hex'), name, code: classCode(), owner: acc.id }; writeJson(path.join(dir, t.id + '.json'), t); return send(res, 200, t);
+    }
+    if (parts[1] && ID.test(parts[1]) && m === 'DELETE') { const f = path.join(dir, parts[1] + '.json'); try { if (readJsonSafe(f).owner === acc.id) fs.unlinkSync(f); } catch { /* neexistuje */ } return send(res, 200, { ok: true }); }
+  }
+  if (parts[0] === 'prace' && UCTY) {                              // rozpracované práce žáka (ukládají se k jeho účtu)
+    if (!acc || acc.role !== 'zak') return err(res, 401, 'Přihlas se jako žák.');
+    const dir = path.join(DATA, 'prace', acc.id); fs.mkdirSync(dir, { recursive: true });
+    if (!parts[1] && m === 'GET') { const out = []; for (const f of fs.readdirSync(dir)) { try { out.push(readJsonSafe(path.join(dir, f))); } catch { /* přeskočit */ } } return send(res, 200, out); }
+    if (parts[1] && ID.test(parts[1])) {
+      const f = path.join(dir, parts[1] + '.json');
+      if (m === 'PUT') { const b = await readBody(req, MAX_PROJECT); if (!validProject(b)) return err(res, 400, 'Práce nemá správnou podobu.'); b.id = parts[1]; b.updated = Date.now(); writeJson(f, b); return send(res, 200, { ok: true }); }
+      if (m === 'DELETE') { try { fs.unlinkSync(f); } catch { /* neexistuje */ } return send(res, 200, { ok: true }); }
+    }
+  }
+
+  if (parts[0] === 'prihlaseni' && m === 'POST' && !UCTY) {
     if (!hasPassword()) return err(res, 503, 'Heslo učitele ještě není nastavené (spusť server s parametrem --heslo).');
     if (limited(fails, ip(req), 8, 60000)) return err(res, 429, 'Příliš mnoho pokusů, zkus to za minutu.');
     const b = await readBody(req, 4096);
     if (!checkPassword(b.heslo)) return err(res, 401, 'Špatné heslo.');
-    const token = crypto.randomBytes(24).toString('hex'); tokens.set(token, Date.now() + TOKEN_TTL);
-    return send(res, 200, { token, platnost: TOKEN_TTL / 1000 });
+    return send(res, 200, { token: newToken('ucitel', '_'), platnost: TOKEN_TTL / 1000 });
   }
   if (parts[0] === 'odhlaseni' && m === 'POST') { const t = /^Bearer (.+)$/.exec(req.headers.authorization || ''); if (t) tokens.delete(t[1]); return send(res, 200, { ok: true }); }
 
   if (parts[0] === 'projekty') {
-    const dir = path.join(DATA, 'projekty');
+    const dir = pdir;
     if (!parts[1] && m === 'GET') {
-      const out = []; for (const f of fs.readdirSync(dir)) if (f.endsWith('.json')) { try { out.push(readJson(path.join(dir, f))); } catch { /* poškozený soubor se přeskočí */ } }
+      const out = []; for (const f of fs.readdirSync(dir)) if (f.endsWith('.json')) { try { const p = readJson(path.join(dir, f)); if (mayRead(p)) out.push(p); } catch { /* poškozený soubor se přeskočí */ } }
       return send(res, 200, out);
     }
     if (parts[1] && !ID.test(parts[1])) return err(res, 400, 'Neplatné ID projektu.');
     const file = parts[1] && path.join(dir, parts[1] + '.json');
-    if (parts[1] && m === 'GET') { if (!fs.existsSync(file)) return err(res, 404, 'Projekt neexistuje.'); return send(res, 200, readJson(file)); }
+    if (parts[1] && m === 'GET') { if (!fs.existsSync(file)) return err(res, 404, 'Projekt neexistuje.'); const p = readJson(file); if (!mayRead(p)) return err(res, 403, 'K tomuhle projektu nemáš přístup.'); return send(res, 200, p); }
     if (parts[1] && m === 'PUT') {
       if (!teacher()) return;
       const b = await readBody(req, MAX_PROJECT); if (!validProject(b)) return err(res, 400, 'Projekt nemá správnou podobu.');
+      if (UCTY) { const o = projOwner(parts[1]); if (o && o !== acc?.id) return err(res, 403, 'Tenhle projekt patří jinému učiteli.'); b.owner = acc.id; }
       b.id = parts[1]; b.updated = Date.now(); writeJson(file, b); return send(res, 200, { ok: true });
     }
-    if (parts[1] && m === 'DELETE') { if (!teacher()) return; try { fs.unlinkSync(file); } catch { /* už neexistuje */ } return send(res, 200, { ok: true }); }
+    if (parts[1] && m === 'DELETE') { if (!teacher()) return; if (UCTY && projOwner(parts[1]) !== acc?.id) return err(res, 403, 'Tenhle projekt patří jinému učiteli.'); try { fs.unlinkSync(file); } catch { /* už neexistuje */ } return send(res, 200, { ok: true }); }
   }
 
+  if (parts[0] === 'odevzdani' && UCTY) {                          // každý úkol má vlastní složku: odevzdani/<úkol>/<žák>.json
+    const dir = path.join(DATA, 'odevzdani');
+    if (!parts[1] && m === 'POST') {
+      if (!acc || acc.role !== 'zak') return err(res, 401, 'K odevzdání se přihlas jako žák.');
+      if (limited(hits, 'o' + acc.id, 30, 3600000)) return err(res, 429, 'Příliš mnoho odevzdání, zkus to později.');
+      const b = await readBody(req, MAX_SUBMIT), from = str(b.student?.from, 48);
+      if (!validProject(b) || !ID.test(from)) return err(res, 400, 'Práce nemá správnou podobu.');
+      let src; try { src = readJsonSafe(path.join(pdir, from + '.json')); } catch { return err(res, 404, 'Úkol už neexistuje.'); }
+      if (src.owner !== acc.ucitel) return err(res, 403, 'Tenhle úkol není pro tvoji třídu.');
+      b.student = { name: acc.jmeno, uid: acc.id, from, submitted: new Date().toISOString() }; delete b.assignment; b.owner = src.owner;
+      const d = path.join(dir, from); fs.mkdirSync(d, { recursive: true }); writeJson(path.join(d, acc.id + '.json'), b);
+      const mf = path.join(d, acc.id + '.meta'); let meta = {}; try { meta = readJsonSafe(mf); } catch { /* nová práce */ } meta.seen = null; writeJson(mf, meta);
+      return send(res, 200, { ok: true });
+    }
+    if (!acc || acc.role !== 'ucitel') return err(res, 401, 'Odevzdané práce vidí jen učitel.');
+    if (!parts[1] && m === 'GET') {
+      const out = [];
+      for (const pid of fs.readdirSync(dir)) {
+        if (!ID.test(pid) || projOwner(pid) !== acc.id) continue;
+        let ukol = pid; try { ukol = readJsonSafe(path.join(pdir, pid + '.json')).name; } catch { /* */ }
+        for (const f of fs.readdirSync(path.join(dir, pid))) if (f.endsWith('.json')) {
+          try { const p = readJsonSafe(path.join(dir, pid, f)), uid = f.slice(0, -5); let meta = {}; try { meta = readJsonSafe(path.join(dir, pid, uid + '.meta')); } catch { /* bez poznámky */ }
+            out.push({ id: pid + '~' + uid, ukolId: pid, ukol, name: p.name, student: p.student, events: p.events.length, meta }); } catch { /* přeskočit */ }
+        }
+      }
+      return send(res, 200, out);
+    }
+    const [pid, uid] = String(parts[1] || '').split('~');
+    if (ID.test(pid || '') && ID.test(uid || '') && projOwner(pid) === acc.id) {
+      const f = path.join(dir, pid, uid + '.json'), mf = path.join(dir, pid, uid + '.meta');
+      if (parts[2] === 'meta' && m === 'PUT') { const b = await readBody(req, 4096); let meta = {}; try { meta = readJsonSafe(mf); } catch { /* nové */ } if ('seen' in b) meta.seen = b.seen ? new Date().toISOString() : null; if ('note' in b) meta.note = str(b.note, 1000); writeJson(mf, meta); return send(res, 200, { ok: true }); }
+      if (m === 'GET') { if (!fs.existsSync(f)) return err(res, 404, 'Práce neexistuje.'); return send(res, 200, readJsonSafe(f)); }
+      if (m === 'DELETE') { for (const x of [f, mf]) { try { fs.unlinkSync(x); } catch { /* už neexistuje */ } } return send(res, 200, { ok: true }); }
+    }
+    return err(res, 404, 'Práce neexistuje.');
+  }
   if (parts[0] === 'odevzdani') {
     const dir = path.join(DATA, 'odevzdani');
     if (!parts[1] && m === 'POST') {

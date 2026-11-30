@@ -7,6 +7,8 @@ services:
     environment:
       # heslo učitele (min. 8 znaků); po prvním spuštění lze řádek smazat
       UCITEL_HESLO: "změň-mě-prosím"
+      # režim s účty (učitelé s dvoufázovým ověřením, žáci s kódem třídy): odkomentuj a nastav kód pro učitele
+      # UCITELE_KOD: "tajny-kod-pro-ucitele"
     volumes:
       - osy-data:/data
 volumes:
