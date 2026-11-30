@@ -54,8 +54,8 @@
     'modern-light': { per: ['#e5e7eb', '#dbe4f0', '#e8e2f0', '#e3eadf'], line: '#6b7280', grid: 'rgba(107,114,128,.25)', laneA: 'rgba(255,255,255,.6)', laneB: 'rgba(15,23,42,.035)', gut: '#eef0f3', sel: '#2563eb', selFill: 'rgba(37,99,235,.12)', bg: '#ffffff', meta: '#ffffff', shs: '#ffffff', ls: '#ffffff' },
     'modern-dark': { per: ['#2a2f38', '#2f3642', '#332c3d', '#2c3a33'], line: '#8b93a1', grid: 'rgba(160,170,190,.22)', laneA: 'rgba(255,255,255,.04)', laneB: 'rgba(0,0,0,.25)', gut: '#1f232a', sel: '#60a5fa', selFill: 'rgba(96,165,250,.16)', bg: '#14171c', meta: '#14171c', shs: '#e5e7eb', ls: '#e5e7eb' },
   };
-  const themeNow = () => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-  const skinNow = () => document.documentElement.dataset.skin === 'modern' ? 'modern' : 'pergamen';
+  const themeNow = () => document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  const skinNow = () => document.documentElement.dataset.skin === 'pergamen' ? 'pergamen' : 'modern';
   let P = PAL[skinNow() + '-' + themeNow()];
   function applyTheme(t, save = true) {
     document.documentElement.dataset.theme = t; P = PAL[skinNow() + '-' + t];
@@ -129,7 +129,6 @@
       started = true; bind(); bindForm(); publish();
       dropdown($('#act-btn'), $('#act-menu')); dropdown($('#preset-btn'), $('#presets'));
       applyTheme(themeNow(), false);
-      matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', e => { if (store.get('theme', null) == null) applyTheme(e.matches ? 'dark' : 'light', false); });
       new ResizeObserver(() => { const old = W; measure(); if (old) { clampView(); } refresh(); }).observe(tl);
     }
     refresh();

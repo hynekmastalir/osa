@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Časové osy</title>
 <meta name="description" content="Školní aplikace pro časové osy: vlastní projekty s kategoriemi, události s obrázky, kvíz a ukázkový Atlas náboženství.">
-<meta name="theme-color" content="#d9c08a">
-<script>(function(){try{var t=JSON.parse(localStorage.getItem("osa:theme"));if(t!=="dark"&&t!=="light")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";var s=JSON.parse(localStorage.getItem("osa:skin"));document.documentElement.dataset.skin=s==="modern"?"modern":"pergamen";document.documentElement.dataset.theme=t;if(t==="dark")document.querySelector("meta[name=theme-color]").setAttribute("content","#1b160f")}catch(e){}})()</script>
+<meta name="theme-color" content="#14171c">
+<script>(function(){try{var t=JSON.parse(localStorage.getItem("osa:theme"));if(t!=="dark"&&t!=="light")t="dark";var s=JSON.parse(localStorage.getItem("osa:skin"));s=s==="pergamen"?"pergamen":"modern";document.documentElement.dataset.skin=s;document.documentElement.dataset.theme=t;if(t==="dark")document.querySelector("meta[name=theme-color]").setAttribute("content",s==="modern"?"#14171c":"#1b160f")}catch(e){}})()</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -92,7 +92,7 @@
       <svg id="mini" aria-hidden="true"></svg>
     </div>
     <details class="help"><summary>Nápověda</summary>
-      <p>Pět světových náboženství na jedné ose, od Mohendžo-dara po dnešek. Kolečko myši = zoom, tažení = posun, Shift + kolečko = posun do stran. Na telefonu dva prsty. Klepni na štít a rozbalí se svitek s popisem, shluk čísla přiblížíš klepnutím. Dvojklik do prázdné dráhy přidá vlastní událost v tom roce.</p></details>
+      <p>Události jsou na ose seřazené podle roku a rozdělené do drah. Kolečko myši = zoom, tažení = posun, Shift + kolečko = posun do stran. Na telefonu dva prsty. Klepni na štít a rozbalí se popis události, shluk čísla přiblížíš klepnutím. Učitel nebo autor projektu přidá událost dvojklikem do dráhy v daném roce.</p></details>
   </section>
 
   <div id="scroll-bg" class="scroll-bg" hidden></div>
@@ -107,7 +107,7 @@
   </aside>
 
   <details class="list">
-    <summary>Seznam všech zobrazených událostí podle roku</summary>
+    <summary>Seznam zobrazených událostí podle roku</summary>
     <ol id="list"></ol>
   </details>
 
