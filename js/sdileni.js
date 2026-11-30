@@ -8,12 +8,12 @@
     let ok = false; try { ok = document.execCommand('copy'); } catch { /* nelze */ } t.remove(); return ok;
   }
   function viewLink() {
-    const s = OSA.getState(), p = ['osa', 'v=' + s.v.join(','), 'r=' + s.r.join('.')];
-    if (s.c.length) p.push('c=' + s.c.join('.'));
-    if (s.e) p.push('e=' + s.e);
-    return base() + '#' + p.join('&');
+    const s = OSA.getState();
+    return base() + OSA.hashFor({ v: s.v.join(','), r: s.r.join('.'), c: s.c.join('.'), e: s.e });
   }
+  const localOnly = () => /^p-/.test(OSA.project?.id || '');
   async function shareUrl(url, title, text) {
+    if (localOnly()) { OSA.toast('Tento projekt je jen v tvém zařízení. Pošli ho žákům jako soubor: na úvodní obrazovce ⋮ → Sdílet projekt.'); return; }
     if (navigator.share) { try { await navigator.share({ title, text, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     OSA.toast((await copy(url)) ? 'Odkaz je zkopírovaný.' : 'Odkaz se nepodařilo zkopírovat: ' + url);
   }
@@ -28,7 +28,7 @@
     clone.setAttribute('viewBox', `0 ${-pad} ${W} ${H + pad}`);
     const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); bg.setAttribute('x', 0); bg.setAttribute('y', -pad); bg.setAttribute('width', W); bg.setAttribute('height', H + pad); bg.setAttribute('fill', OSA.pal.bg);
     const title = document.createElementNS('http://www.w3.org/2000/svg', 'text'); title.setAttribute('x', 12); title.setAttribute('y', -16); title.setAttribute('font-size', 20); title.setAttribute('fill', getComputedStyle(document.body).color); title.setAttribute('font-family', 'Georgia, serif');
-    title.textContent = 'Časová osa náboženství'; 
+    title.textContent = OSA.project?.name || 'Časová osa'; 
     clone.insertBefore(title, clone.firstChild); clone.insertBefore(bg, clone.firstChild);
     const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(clone));
     const img = new Image(); img.decoding = 'async';
@@ -44,7 +44,7 @@
   }
 
   document.addEventListener('osa-ready', () => {
-    Object.assign(OSA, { copyText: copy, shareEvent: id => { const e = OSA.events.find(x => x.id === id); shareUrl(base() + '#e=' + id, e ? e.t : 'Časová osa náboženství', e ? `${OSA.span(e)}: ${e.t}` : ''); } });
+    Object.assign(OSA, { copyText: copy, shareEvent: id => { const e = OSA.events.find(x => x.id === id); shareUrl(base() + OSA.hashFor({ e: id }), e ? e.t : 'Časová osa náboženství', e ? `${OSA.span(e)}: ${e.t}` : ''); } });
     const btn = document.querySelector('#share-btn'), menu = document.querySelector('#share-menu');
     const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
     btn.addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); });

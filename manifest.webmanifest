@@ -1,7 +1,7 @@
 {
-  "name": "Časová osa náboženství",
-  "short_name": "Osa náboženství",
-  "description": "Zoomovací časová osa křesťanství, islámu, buddhismu, judaismu a hinduismu s konkrétními letopočty.",
+  "name": "Časové osy",
+  "short_name": "Časové osy",
+  "description": "Školní aplikace pro časové osy: vlastní projekty, obrázky, kvíz a Atlas náboženství.",
   "lang": "cs",
   "start_url": "./",
   "scope": "./",

@@ -21,6 +21,12 @@
     sun: '<circle r="4.6" fill="currentColor"/><path d="M0,-9V-6.5M0,9V6.5M-9,0H-6.5M9,0H6.5M-6.4,-6.4L-4.6,-4.6M6.4,6.4L4.6,4.6M-6.4,6.4L-4.6,4.6M6.4,-6.4L4.6,-4.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
     flame: '<path d="M0,-10 C3,-5 7,-2 6,3 C5.5,7 2.5,9 0,9 C-3,9 -6,6.5 -5.5,2.5 C-5,-1 -1.5,-3 0,-10Z" fill="currentColor"/>',
     dot: '<circle r="6.5" fill="currentColor"/>',
+    book: '<path d="M-8,-7 h6 a2,2 0 0 1 2,2 v12 a2,2 0 0 0 -2,-2 h-6z M8,-7 h-6 a2,2 0 0 0 -2,2 v12 a2,2 0 0 1 2,-2 h6z" fill="currentColor"/>',
+    flag: '<path d="M-6,-9 v18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M-5,-8 h12 l-3,4.5 l3,4.5 h-12z" fill="currentColor"/>',
+    globe: '<circle r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><ellipse rx="3.5" ry="8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M-8,0H8M-6.5,-4.5H6.5M-6.5,4.5H6.5" stroke="currentColor" stroke-width="1.2"/>',
+    person: '<circle cy="-5" r="3.6" fill="currentColor"/><path d="M-7,9 a7,7 0 0 1 14,0z" fill="currentColor"/>',
+    bulb: '<path d="M0,-9 a6,6 0 0 1 3.5,10.8 v2.2 h-7 v-2.2 A6,6 0 0 1 0,-9z" fill="currentColor"/><path d="M-3,6.5h6M-2,9h4" stroke="currentColor" stroke-width="1.4"/>',
+    gear: '<circle r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M0,-9v3M0,9v-3M-9,0h3M9,0h-3M-6.4,-6.4l2.1,2.1M6.4,6.4l-2.1,-2.1M-6.4,6.4l2.1,-2.1M6.4,-6.4l-2.1,2.1" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
     lotus: '<g fill="currentColor"><path d="M0,8 C-6,4 -6,-4 0,-9 C6,-4 6,4 0,8Z"/><path d="M-1,8 C-9,6 -11,-1 -8,-5 C-4,-3 -2,2 -1,8Z" opacity=".85"/><path d="M1,8 C9,6 11,-1 8,-5 C4,-3 2,2 1,8Z" opacity=".85"/></g>',
   };
   const SHIELD = 'M0,-10 L8,-7 L8,2 C8,8 3,11 0,13 C-3,11 -8,8 -8,2 L-8,-7 Z';
@@ -29,19 +35,26 @@
 
   /* ---------- barevné schéma (světlé a tmavé) pro kresbu osy ---------- */
   const PAL = {
-    light: { per: ['#d9bf86', '#e6c76a', '#d7b98f', '#cfb69a'], line: '#6b4a1e', grid: 'rgba(107,74,30,.28)', laneA: 'rgba(255,248,220,.30)', laneB: 'rgba(150,100,40,.10)', gut: '#e3cf9b', sel: '#a3281a', selFill: 'rgba(163,40,26,.14)', bg: '#ecdcb0', meta: '#d9c08a' },
-    dark: { per: ['#4a3b24', '#5a4519', '#47382a', '#3e3329'], line: '#a58a5a', grid: 'rgba(200,170,110,.25)', laneA: 'rgba(255,240,200,.05)', laneB: 'rgba(0,0,0,.2)', gut: '#2b2218', sel: '#ff7a63', selFill: 'rgba(255,122,99,.16)', bg: '#1b160f', meta: '#1b160f' },
+    'pergamen-light': { per: ['#d9bf86', '#e6c76a', '#d7b98f', '#cfb69a'], line: '#6b4a1e', grid: 'rgba(107,74,30,.28)', laneA: 'rgba(255,248,220,.30)', laneB: 'rgba(150,100,40,.10)', gut: '#e3cf9b', sel: '#a3281a', selFill: 'rgba(163,40,26,.14)', bg: '#ecdcb0', meta: '#d9c08a', shs: '#f0d27a', ls: '#e8c767' },
+    'pergamen-dark': { per: ['#4a3b24', '#5a4519', '#47382a', '#3e3329'], line: '#a58a5a', grid: 'rgba(200,170,110,.25)', laneA: 'rgba(255,240,200,.05)', laneB: 'rgba(0,0,0,.2)', gut: '#2b2218', sel: '#ff7a63', selFill: 'rgba(255,122,99,.16)', bg: '#1b160f', meta: '#1b160f', shs: '#f0d27a', ls: '#e8c767' },
+    'modern-light': { per: ['#e5e7eb', '#dbe4f0', '#e8e2f0', '#e3eadf'], line: '#6b7280', grid: 'rgba(107,114,128,.25)', laneA: 'rgba(255,255,255,.6)', laneB: 'rgba(15,23,42,.035)', gut: '#eef0f3', sel: '#2563eb', selFill: 'rgba(37,99,235,.12)', bg: '#ffffff', meta: '#ffffff', shs: '#ffffff', ls: '#ffffff' },
+    'modern-dark': { per: ['#2a2f38', '#2f3642', '#332c3d', '#2c3a33'], line: '#8b93a1', grid: 'rgba(160,170,190,.22)', laneA: 'rgba(255,255,255,.04)', laneB: 'rgba(0,0,0,.25)', gut: '#1f232a', sel: '#60a5fa', selFill: 'rgba(96,165,250,.16)', bg: '#14171c', meta: '#14171c', shs: '#e5e7eb', ls: '#e5e7eb' },
   };
-  let P = PAL.light;
   const themeNow = () => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  const skinNow = () => document.documentElement.dataset.skin === 'modern' ? 'modern' : 'pergamen';
+  let P = PAL[skinNow() + '-' + themeNow()];
   function applyTheme(t, save = true) {
-    document.documentElement.dataset.theme = t; P = PAL[t];
+    document.documentElement.dataset.theme = t; P = PAL[skinNow() + '-' + t];
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', P.meta);
     const b = $('#theme'); if (b) { b.textContent = t === 'dark' ? '☀' : '☾'; b.setAttribute('aria-label', t === 'dark' ? 'Přepnout na světlý režim' : 'Přepnout na tmavý režim'); }
     if (save) store.set('theme', t);
     if (D) draw();
   }
-  P = PAL[themeNow()];
+  P = PAL[skinNow() + '-' + themeNow()];
+  function applySkin(s, save = true) {
+    document.documentElement.dataset.skin = s; if (save) store.set('skin', s);
+    applyTheme(themeNow(), false);
+  }
   // přepínač motivu nezávisí na načtení dat, takže funguje hned
   const themeBtn = document.querySelector('#theme');
   if (themeBtn) {
@@ -74,31 +87,49 @@
   }
   const tickLabel = (t, step) => (t === 0 ? '' : t < 0 ? `${-t} př. n. l.` : step >= 100 || t >= 1000 ? `${t}` : `${t}`);
 
-  /* ---------- načtení ---------- */
-  fetch('data/udalosti.json').then(r => r.json()).then(init).catch(err => {
-    $('#empty').hidden = false; $('#empty').textContent = `Data se nepodařilo načíst (${err.message}). Otevři stránku přes web server.`;
-  });
-
-  function init(d) {
-    D = d; loadCustom(); rebuild();
-    const saved = store.get('filters', null);
+  /* ---------- projekty: osa se načte voláním OSA.openProject(projekt) ---------- */
+  let cur = null, started = false, LBL = { lane: 'Náboženství', one: 'Náboženství', new: 'Nové náboženství', gen: 'náboženství', plural: 'náboženství' };
+  const LABELS = {
+    atlas: { lane: 'Náboženství', one: 'Náboženství', new: 'Nové náboženství', gen: 'náboženství', plural: 'náboženství' },
+    other: { lane: 'Dráhy', one: 'Dráha', new: 'Nová dráha', gen: 'dráhu', plural: 'drah' },
+  };
+  function setLabels() {
+    document.querySelectorAll('[data-lbl]').forEach(el => { el.textContent = LBL[el.dataset.lbl]; });
+  }
+  // projekt: { id, name, builtin, data:{religions,categories,periods,events}, from, to, filtersKey, loadCustom(), save(custom) }
+  function openProject(p) {
+    cur = p; D = p.data; LBL = p.builtin ? LABELS.atlas : LABELS.other;
+    custom = sanitizeCustom(p.loadCustom());
+    rebuild();
+    const saved = store.get(p.filtersKey, null);
     st.rel = new Set(saved?.rel?.filter(id => relById[id]) ?? rels.map(r => r.id));
     rels.forEach(r => { if (r.u && !saved?.rel?.length) st.rel.add(r.id); });
+    if (!st.rel.size) rels.forEach(r => st.rel.add(r.id));
     st.cat = new Set(saved?.cat?.filter(id => catById[id]) ?? []);
-    buildChips(); buildPresets(); buildForm();
+    st.q = ''; st.sel = null; $('#q').value = '';
+    setLabels(); buildChips(); buildPresets(); buildForm();
+    $('#mine').hidden = !p.builtin;
+    $('#q').placeholder = p.builtin ? 'Hledat: koncil, chrám, 1517…' : 'Hledat v událostech…';
     measure(); fit(false);
-    bind(); bindForm(); refresh();
-    publish();
-    applyTheme(themeNow(), false);
-    matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', e => { if (store.get('theme', null) == null) applyTheme(e.matches ? 'dark' : 'light', false); });
-    new ResizeObserver(() => { const old = W; measure(); if (old) { clampView(); } refresh(); }).observe(tl);
+    if (!started) {
+      started = true; bind(); bindForm(); publish();
+      applyTheme(themeNow(), false);
+      matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', e => { if (store.get('theme', null) == null) applyTheme(e.matches ? 'dark' : 'light', false); });
+      new ResizeObserver(() => { const old = W; measure(); if (old) { clampView(); } refresh(); }).observe(tl);
+    }
+    refresh();
+    document.dispatchEvent(new CustomEvent('osa-project', { detail: p }));
+  }
+  function sanitizeCustom(c) {
+    return { religions: Array.isArray(c?.religions) ? c.religions.filter(validRel) : [], events: Array.isArray(c?.events) ? c.events.filter(validEv) : [] };
   }
 
   /* ---------- rozhraní pro ostatní části aplikace (mapa, kvíz, porovnání, osobnosti, svátky, sdílení) ---------- */
-  const OSA = window.OSA = { ready: false, onSelect: null };
+  const OSA = window.OSA = { ready: false, onSelect: null, teacher: false, openProject };
   function publish() {
-    Object.assign(OSA, {
-      ready: true, span, fy, esc, select, closeScroll, toast, get theme() { return themeNow(); }, get pal() { return P; },
+    // getter funkce se musí přenést jako vlastnosti (Object.assign by je vyhodnotil jednou a uložil starou hodnotu)
+    Object.defineProperties(OSA, Object.getOwnPropertyDescriptors({
+      ready: true, span, fy, esc, select, closeScroll, toast, refresh, get project() { return cur; }, get skin() { return skinNow(); }, setSkin: applySkin, setTheme: applyTheme, get labels() { return LBL; }, get theme() { return themeNow(); }, get pal() { return P; },
       get events() { return events; }, get rels() { return rels; }, get relById() { return relById; }, get catById() { return catById; }, get cats() { return D.categories; },
       get svg() { return svg; }, get W() { return W; }, get H() { return H; }, get view() { return view; }, get selected() { return st.sel; },
       // stav pohledu pro odkaz: rok vlevo, měřítko, zapnutá náboženství a druhy
@@ -111,27 +142,23 @@
         if (s.e && events.some(e => e.id === s.e)) select(s.e, { center: !s.v });
       },
       fitAll(animate) { fit(animate); },
-    });
+    }));
     document.dispatchEvent(new Event('osa-ready'));
   }
 
   /* ---------- vlastní materiály (ukládají se jen v prohlížeči) ---------- */
-  function loadCustom() {
-    const c = store.get('custom', null);
-    custom = { religions: Array.isArray(c?.religions) ? c.religions.filter(validRel) : [], events: Array.isArray(c?.events) ? c.events.filter(validEv) : [] };
-  }
   let toastT = 0;
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 4500); }
   function saveCustom() {
     try {
-      localStorage.setItem('osa:custom', JSON.stringify(custom));
-      navigator.storage?.persist?.().catch(() => {});          // požádá prohlížeč, aby data při nedostatku místa nemazal
-      return true;
-    }
-    catch { alert('Vlastní materiály se nepodařilo uložit (prohlížeč blokuje úložiště nebo je plné). Exportuj je do souboru.'); return false; }
+      const ok = cur.save(custom);
+      if (cur.builtin) navigator.storage?.persist?.().catch(() => {});          // požádá prohlížeč, aby data při nedostatku místa nemazal
+      return ok !== false;
+    } catch { alert('Změny se nepodařilo uložit (prohlížeč blokuje úložiště nebo je plné). Exportuj projekt do souboru.'); return false; }
   }
   const HEX = /^#[0-9a-f]{6}$/i;
   const validRel = r => r && typeof r.id === 'string' && typeof r.name === 'string' && HEX.test(r.color) && ICONS[r.icon];
+  const validImg = u => typeof u === 'string' && (/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(u) || validUrl(u));
   const validUrl = u => { try { const x = new URL(u); return x.protocol === 'https:' || x.protocol === 'http:'; } catch { return false; } };
   const validEv = e => e && typeof e.id === 'string' && typeof e.r === 'string' && Number.isInteger(e.y) && e.y !== 0 && typeof e.t === 'string' && e.t.trim()
     && (e.e == null || (Number.isInteger(e.e) && e.e !== 0 && e.e >= e.y));
@@ -140,11 +167,18 @@
     catById = {}; D.categories.forEach(c => catById[c.id] = c);
     rels = [...D.religions, ...custom.religions.map(r => ({ ...r, u: 1 }))];
     relById = {}; rels.forEach(r => relById[r.id] = r);
-    events = [...D.events, ...custom.events.map(e => ({ ...e, c: catById[e.c] ? e.c : 'zaklad', x: e.x || '', u: 1 }))]
-      .filter(e => relById[e.r]);
+    const fallbackCat = D.categories[0]?.id;
+    events = [...D.events, ...custom.events.map(e => ({ ...e, c: catById[e.c] ? e.c : fallbackCat, x: e.x || '', u: 1 }))]
+      .filter(e => relById[e.r] && catById[e.c]);
     const ys = events.flatMap(e => [e.y, e.e ?? e.y]);
-    DMIN = Math.min(-2800, Math.floor((Math.min(...ys) - 60) / 100) * 100);
-    DMAX = Math.max(2040, Math.ceil((Math.max(...ys) + 20) / 10) * 10);
+    if (cur.builtin) {
+      DMIN = Math.min(-2800, Math.floor((Math.min(...ys) - 60) / 100) * 100);
+      DMAX = Math.max(2040, Math.ceil((Math.max(...ys) + 20) / 10) * 10);
+    } else {                                   // vlastní projekt: rozsah zadal učitel, rozšíří se podle událostí
+      const lo = ys.length ? Math.floor((Math.min(...ys) - 3) / 10) * 10 : Infinity, hi = ys.length ? Math.ceil((Math.max(...ys) + 3) / 10) * 10 : -Infinity;
+      DMIN = Math.min(cur.from ?? 1900, lo); DMAX = Math.max(cur.to ?? 2030, hi);
+      if (DMAX - DMIN < 20) DMAX = DMIN + 20;
+    }
   }
 
   /* ---------- filtry ---------- */
@@ -166,9 +200,14 @@
   const saveFilters = () => store.set('filters', { rel: [...st.rel], cat: [...st.cat] });
 
   /* ---------- období (předvolby zoomu) ---------- */
-  const PRESETS = [['Celá osa', null, null], ['Starověk', -1000, 500], ['Středověk', 450, 1520], ['Novověk', 1480, 1930], ['Dnešek', 1880, 2030]];
+  const PRESETS_ATLAS = [['Celá osa', null, null], ['Starověk', -1000, 500], ['Středověk', 450, 1520], ['Novověk', 1480, 1930], ['Dnešek', 1880, 2030]];
+  let PRESETS = PRESETS_ATLAS;
   function buildPresets() {
-    $('#presets').innerHTML = PRESETS.map((p, i) => `<button type="button" data-p="${i}">${p[0]}</button>`).join('');
+    if (cur.builtin) PRESETS = PRESETS_ATLAS;
+    else {                                      // vlastní projekt: celá osa a čtvrtiny rozsahu
+      const q = (DMAX - DMIN) / 4; PRESETS = [['Celá osa', null, null], ...[0, 1, 2, 3].map(i => [`${i + 1}. čtvrtina`, Math.round(DMIN + q * i), Math.round(DMIN + q * (i + 1))])];
+    }
+    $('#presets').innerHTML = PRESETS.map((p, i) => `<button type="button" data-p="${i}">${esc(p[0])}</button>`).join('');
   }
 
   /* ---------- rozměry a pohled ---------- */
@@ -229,6 +268,7 @@
     H = rulerH + Math.max(1, lanes.length) * laneH + 6;
     svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     $('#empty').hidden = vis.length > 0 && lanes.length > 0;
+    $('#empty').textContent = !events.length && !cur.builtin ? (OSA.teacher ? 'Projekt je zatím prázdný. Přidej první událost tlačítkem „＋ Událost“ nebo dvojklikem do dráhy.' : 'Projekt je zatím prázdný.') : 'Žádná událost neodpovídá filtru.';
     let o = `<defs><clipPath id="clip"><rect x="${gutter}" y="0" width="${w}" height="${H}"/></clipPath></defs>`;
     clusters = [];
 
@@ -299,7 +339,7 @@
           clusters.push({ a: Math.min(...ys), b: Math.max(...ys) });
           const sel = g.items.some(m => m.e.id === st.sel);
           g.items.forEach(m => { if (m.e.e != null && m.x2 - m.x > 6) bars += bar(m, .5); });
-          marks += `<g class="cl" data-cl="${clusters.length - 1}" transform="translate(${cx} ${cy})"><title>${g.items.length} událostí, ${esc(span(g.items[0].e))}${g.items.length > 1 ? ' a další' : ''}. Klepnutím přiblížíš.</title><circle r="16" fill="transparent"/><circle r="11.5" fill="${r.color}" stroke="${sel ? P.sel : '#e8c767'}" stroke-width="${sel ? 3 : 2}"/><text x="0" y="4.6" text-anchor="middle" font-size="13" font-weight="700" fill="#f7ecce" style="pointer-events:none">${g.items.length}</text></g>`;
+          marks += `<g class="cl" data-cl="${clusters.length - 1}" transform="translate(${cx} ${cy})"><title>${g.items.length} událostí, ${esc(span(g.items[0].e))}${g.items.length > 1 ? ' a další' : ''}. Klepnutím přiblížíš.</title><circle r="16" fill="transparent"/><circle r="11.5" fill="${r.color}" stroke="${sel ? P.sel : P.ls}" stroke-width="${sel ? 3 : 2}"/><text x="0" y="4.6" text-anchor="middle" font-size="13" font-weight="700" fill="#f7ecce" style="pointer-events:none">${g.items.length}</text></g>`;
         }
       }
       o += bars + labels + marks;
@@ -321,9 +361,9 @@
       const top = rulerH + li * laneH, cy = top + laneH / 2;
       o += `<line x1="0" x2="${gutter}" y1="${top}" y2="${top}" stroke="${P.line}" stroke-width="1.2"/>`;
       if (compact) {
-        o += `<g><rect x="5" y="${cy - 52}" width="34" height="104" rx="5" fill="${r.color}" stroke="#e8c767" stroke-width="1.5"/><g transform="translate(22 ${cy - 36})" color="#f7ecce">${ICONS[r.icon]}</g><text class="lane-name" transform="translate(27 ${cy + 14}) rotate(-90)" text-anchor="middle" style="font-size:13px">${esc(r.short)}</text></g>`;
+        o += `<g><rect x="5" y="${cy - 52}" width="34" height="104" rx="5" fill="${r.color}" stroke="${P.ls}" stroke-width="1.5"/><g transform="translate(22 ${cy - 36})" color="#f7ecce">${ICONS[r.icon]}</g><text class="lane-name" transform="translate(27 ${cy + 14}) rotate(-90)" text-anchor="middle" style="font-size:13px">${esc(r.short)}</text></g>`;
       } else {
-        o += `<g><rect x="8" y="${cy - 36}" width="${gutter - 18}" height="72" rx="6" fill="${r.color}" stroke="#e8c767" stroke-width="2"/><rect x="12" y="${cy - 32}" width="${gutter - 26}" height="64" rx="4" fill="none" stroke="rgba(247,236,206,.55)"/><g transform="translate(${gutter / 2 - 4} ${cy - 15})" color="#f7ecce">${ICONS[r.icon]}</g><text class="lane-name" x="${gutter / 2 - 4}" y="${cy + 20}" text-anchor="middle">${esc(r.short)}</text></g>`;
+        o += `<g><rect x="8" y="${cy - 36}" width="${gutter - 18}" height="72" rx="6" fill="${r.color}" stroke="${P.ls}" stroke-width="2"/><rect x="12" y="${cy - 32}" width="${gutter - 26}" height="64" rx="4" fill="none" stroke="rgba(247,236,206,.55)"/><g transform="translate(${gutter / 2 - 4} ${cy - 15})" color="#f7ecce">${ICONS[r.icon]}</g><text class="lane-name" x="${gutter / 2 - 4}" y="${cy + 20}" text-anchor="middle">${esc(r.short)}</text></g>`;
       }
     });
     svg.innerHTML = o;
@@ -336,8 +376,8 @@
     return `<g class="ev" data-id="${e.id}" transform="translate(${x} ${cy})"><title>${esc(span(e))}: ${esc(e.t)}</title>` +
       `<circle r="16" fill="transparent"/>` +
       (sel ? `<circle r="17" fill="none" stroke="${P.sel}" stroke-width="2.5"/>` : '') +
-      `<path class="shield" d="${SHIELD}" fill="${r.color}" stroke="${sel ? P.sel : '#f0d27a'}" stroke-width="${sel ? 2.2 : 1.6}"${dash}/>` +
-      `<circle cx="0" cy="-1.5" r="2" fill="#f7ecce"/>` + (e.u ? `<text x="5" y="-8" font-size="11" fill="#b8860b" stroke="#fff6d8" stroke-width=".6" style="pointer-events:none">✦</text>` : '') + `</g>`;
+      `<path class="shield" d="${SHIELD}" fill="${r.color}" stroke="${sel ? P.sel : P.shs}" stroke-width="${sel ? 2.2 : 1.6}"${dash}/>` +
+      `<circle cx="0" cy="-1.5" r="2" fill="#f7ecce"/>` + (e.u && cur.builtin ? `<text x="5" y="-8" font-size="11" fill="#b8860b" stroke="#fff6d8" stroke-width=".6" style="pointer-events:none">✦</text>` : '') + `</g>`;
   }
 
   /* ---------- minimapa ---------- */
@@ -388,12 +428,12 @@
     const i = list.findIndex(x => x.id === e.id);
     // co se dělo ve stejné době u ostatních náboženství
     const near = visibleEvents().filter(x => x.r !== e.r && Math.abs(x.y - e.y) <= Math.max(25, 0.04 * Math.abs(e.y))).sort((a, b) => Math.abs(a.y - e.y) - Math.abs(b.y - e.y)).slice(0, 4);
-    $('#sheet-head').innerHTML = `<div class="meta" style="--c:${r.color}"><span class="tag rel">${esc(r.name)}</span><span class="tag">${esc(catById[e.c].name)}</span>${e.u ? '<span class="tag own">✦ vlastní</span>' : ''}</div>
+    $('#sheet-head').innerHTML = `<div class="meta" style="--c:${r.color}"><span class="tag rel">${esc(r.name)}</span><span class="tag">${esc(catById[e.c].name)}</span>${e.u && cur.builtin ? '<span class="tag own">✦ vlastní</span>' : ''}</div>
       <button class="scroll-x" type="button" data-close="1" aria-label="Zavřít svitek" title="Zavřít (Esc)">✕</button>`;
     box.innerHTML = `<div class="scroll" style="--c:${r.color}">
       <div class="date">${esc(span(e))}</div>
       <h2>${esc(e.t)}</h2>${paragraphs(e.d || e.x)}
-      ${e.i && validUrl(e.i) ? `<img class="ev-img" src="${esc(e.i)}" alt="${esc(e.t)}" loading="lazy" referrerpolicy="no-referrer">` : ''}
+      ${e.i && validImg(e.i) ? `<img class="ev-img" src="${esc(e.i)}" alt="${esc(e.t)}" loading="lazy" referrerpolicy="no-referrer">` : ''}
       ${e.s && validUrl(e.s) ? `<p class="src"><a href="${esc(e.s)}" target="_blank" rel="noopener noreferrer">Zdroj: ${esc(new URL(e.s).hostname)} ↗</a></p>` : ''}
       ${near.length ? `<div class="compare"><b>Ve stejné době jinde:</b><ul>${near.map(x => `<li><button type="button" data-id="${x.id}">${esc(span(x))}: ${esc(x.t)} <i>(${esc(relById[x.r].name)})</i></button></li>`).join('')}</ul></div>` : ''}
     </div>`;
@@ -402,7 +442,7 @@
         <button class="btn small" type="button" data-zoom="1">Přiblížit</button>
         <button class="btn small" type="button" data-sharev="1" title="Sdílet odkaz na tuto událost">🔗 Odkaz</button>
         <button class="btn small" type="button" data-nav="1" aria-label="Další událost" ${i >= list.length - 1 ? 'disabled' : ''}>Další ▶</button>
-        ${e.u ? '<button class="btn small" type="button" data-edit="1">Upravit</button><button class="btn small danger" type="button" data-del="1">Smazat</button>' : ''}
+        ${e.u && OSA.teacher ? '<button class="btn small" type="button" data-edit="1">Upravit</button><button class="btn small danger" type="button" data-del="1">Smazat</button>' : ''}
       </div>`;
     if (shownId !== e.id) box.scrollTop = 0;
     shownId = e.id; setScrollOpen(true);
@@ -554,9 +594,10 @@
   }
   /* ---------- formulář pro vlastní události ---------- */
   const PALETTE = ['#2b4c8f', '#2e7d5b', '#b9801a', '#703a82', '#b4452b', '#1f6f78', '#8a5a2b', '#a3281a', '#4b5563', '#c2410c'];
-  const ICON_NAMES = ['cross', 'crescent', 'wheel', 'star', 'lotus', 'sun', 'flame', 'dot'];
+  const ICON_NAMES = ['dot', 'book', 'flag', 'globe', 'person', 'bulb', 'gear', 'star', 'sun', 'flame', 'cross', 'crescent', 'wheel', 'lotus'];
   const dlg = $('#dlg');
-  let editId = null, pickedIcon = 'dot', pickedColor = PALETTE[6];
+  let editId = null, pickedIcon = 'dot', pickedColor = PALETTE[6], pendingImg = '';
+  function updatePrev() { const p = $('#f-prev'); const src = pendingImg || ''; p.hidden = !src; p.querySelector('img').src = src; }
   const clean = (v, n) => String(v ?? '').trim().slice(0, n);
   const rid = () => Math.random().toString(36).slice(2, 7);
 
@@ -567,7 +608,7 @@
   }
   function fillRelSelect(sel) {
     const el = $('#f-rel');
-    el.innerHTML = rels.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('') + '<option value="__new__">➕ Nové náboženství…</option>';
+    el.innerHTML = rels.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('') + `<option value="__new__">➕ ${LBL.new}…</option>`;
     el.value = sel && (sel === '__new__' || relById[sel]) ? sel : rels[0].id;
     $('#new-rel').hidden = el.value !== '__new__';
   }
@@ -579,10 +620,16 @@
   }
   const showErr = (msg, field) => { const el = $('#f-err'); el.textContent = msg; el.hidden = !msg; if (field && $(field)) $(field).focus(); };
 
+  const needTeacher = () => {
+    if (!OSA.teacher) { toast('Přidávat a upravovat události může jen učitel (zámek v nabídce ⚙).'); return true; }
+    if (cur.readonly) { toast('Tento projekt je jen ke čtení. V nabídce projektů vytvoř jeho kopii a uprav ji.'); return true; }
+    return false;
+  };
   function openForm({ edit = null, rel = null, year = null } = {}) {
+    if (needTeacher()) return;
     editId = edit;
     const e = edit && events.find(x => x.id === edit);
-    $('#ev-form').reset(); showErr('');
+    $('#ev-form').reset(); showErr(''); pendingImg = '';
     $('#dlg-title').textContent = e ? 'Upravit událost' : 'Přidat vlastní událost';
     $('#f-save').textContent = e ? 'Uložit změny' : 'Uložit na osu';
     fillRelSelect(e ? e.r : rel);
@@ -590,11 +637,12 @@
     if (e) {
       $('#f-y').value = Math.abs(e.y); $('#f-era').value = e.y < 0 ? 'bce' : 'ce';
       if (e.e != null) { $('#f-range').checked = true; $('#f-e').value = Math.abs(e.e); $('#f-era2').value = e.e < 0 ? 'bce' : 'ce'; }
-      $('#f-ap').checked = !!e.ap; $('#f-cat').value = e.c; $('#f-t').value = e.t; $('#f-x').value = e.x || ''; $('#f-s').value = e.s || ''; $('#f-i').value = e.i || '';
+      $('#f-ap').checked = !!e.ap; $('#f-cat').value = e.c; $('#f-t').value = e.t; $('#f-x').value = e.x || ''; $('#f-s').value = e.s || ''; pendingImg = e.i && e.i.startsWith('data:') ? e.i : ''; $('#f-i').value = pendingImg ? '' : (e.i || '');
     } else if (year != null) {
       const y = year === 0 ? 1 : year; $('#f-y').value = Math.abs(y); $('#f-era').value = y < 0 ? 'bce' : 'ce';
     }
     $('#end-row').hidden = !$('#f-range').checked;
+    updatePrev();
     if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
     $('#f-t').focus();
   }
@@ -613,8 +661,8 @@
     let relId = $('#f-rel').value; let newRel = null;
     if (relId === '__new__') {
       const name = clean($('#f-rname').value, 30);
-      if (!name) return showErr('Vyplň název nového náboženství.', '#f-rname');
-      if (rels.some(r => norm(r.name) === norm(name))) return showErr('Náboženství s tímto názvem už existuje, vyber ho v seznamu.', '#f-rname');
+      if (!name) return showErr(`Vyplň název: ${LBL.new.toLowerCase()}.`, '#f-rname');
+      if (rels.some(r => norm(r.name) === norm(name))) return showErr('Takový název už existuje, vyber ho v seznamu.', '#f-rname');
       if (!HEX.test(pickedColor) || !ICONS[pickedIcon]) return showErr('Vyber barvu a ikonu.');
       newRel = { id: 'u-' + rid(), name, short: name.length > 12 ? name.slice(0, 11) + '…' : name, color: pickedColor.toLowerCase(), icon: pickedIcon };
       relId = newRel.id;
@@ -627,9 +675,9 @@
       if (b.y !== a.y) end = b.y;
     }
     const t = clean($('#f-t').value, 80); if (!t) return showErr('Vyplň název události.', '#f-t');
-    const src = $('#f-s').value.trim(), img = $('#f-i').value.trim();
+    const src = $('#f-s').value.trim(), img = pendingImg || $('#f-i').value.trim();
     if (src && !validUrl(src)) return showErr('Odkaz na zdroj musí začínat https:// nebo http://.', '#f-s');
-    if (img && !validUrl(img)) return showErr('Odkaz na obrázek musí začínat https:// nebo http://.', '#f-i');
+    if (img && !pendingImg && !validUrl(img)) return showErr('Odkaz na obrázek musí začínat https:// nebo http://.', '#f-i');
     if (!editId && custom.events.length >= 500) return showErr('Je dosaženo limitu 500 vlastních událostí. Některé smaž nebo exportuj.');
     const rec = { id: editId || 'u' + Date.now().toString(36) + rid(), r: relId, y: a.y, c: $('#f-cat').value, t, x: clean($('#f-x').value, 800) };
     if (end != null) rec.e = end;
@@ -642,7 +690,7 @@
     if (!saveCustom()) return;
     afterChange(rec.id, relId);
     closeForm();
-    toast('Událost je uložená jen v tomto prohlížeči (localStorage). Pro zálohu ji exportuj v části Moje materiály.');
+    toast(cur.builtin ? 'Událost je uložená jen v tomto prohlížeči (localStorage). Pro zálohu ji exportuj v části Moje materiály.' : 'Uloženo do projektu v tomto zařízení. Pro žáky projekt exportuj (⋮ u projektu).');
   }
   // po změně dat: přepočítat, zapnout dráhu, zrušit filtry, které by novou událost skryly
   function afterChange(selectId, relId) {
@@ -653,14 +701,16 @@
     if (selectId) select(selectId);
   }
   function deleteEvent(id) {
-    const e = events.find(x => x.id === id); if (!e || !confirm(`Smazat vlastní událost „${e.t}“?`)) return;
+    if (needTeacher()) return;
+    const e = events.find(x => x.id === id); if (!e || !confirm(`Smazat událost „${e.t}“?`)) return;
     custom.events = custom.events.filter(x => x.id !== id); saveCustom();
     if (st.sel === id) st.sel = null; rebuild(); clampView(); buildChips(); refresh();
   }
   function deleteReligion(id) {
+    if (needTeacher()) return;
     const r = relById[id]; if (!r || !r.u) return;
     const n = custom.events.filter(e => e.r === id).length;
-    if (!confirm(`Smazat vlastní náboženství „${r.name}“ i s jeho událostmi (${n})?`)) return;
+    if (!confirm(`Smazat ${LBL.gen} „${r.name}“ i s jeho událostmi (${n})?`)) return;
     custom.religions = custom.religions.filter(x => x.id !== id); custom.events = custom.events.filter(e => e.r !== id);
     st.rel.delete(id); saveCustom(); saveFilters(); st.sel = null; rebuild(); clampView(); buildChips(); refresh();
   }
@@ -719,6 +769,12 @@
     dlg.addEventListener('click', e => { if (e.target === dlg) closeForm(); });   // klepnutí na pozadí zavře
     $('#f-rel').onchange = () => { $('#new-rel').hidden = $('#f-rel').value !== '__new__'; };
     $('#f-range').onchange = () => { $('#end-row').hidden = !$('#f-range').checked; };
+    $('#f-file').addEventListener('change', async e => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      try { pendingImg = await OSA.resizeImage(f, 1000, 0.82); $('#f-i').value = ''; updatePrev(); } catch (err) { showErr('Obrázek se nepodařilo načíst: ' + err.message); }
+    });
+    $('#f-i').addEventListener('input', () => { if ($('#f-i').value.trim()) { pendingImg = ''; updatePrev(); } });
+    $('#f-prev-x').addEventListener('click', () => { pendingImg = ''; updatePrev(); });
     $('#f-swatches').addEventListener('click', e => { const b = e.target.closest('[data-color]'); if (b) setPicked(b.dataset.color, pickedIcon); });
     $('#f-icons').addEventListener('click', e => { const b = e.target.closest('[data-icon]'); if (b) setPicked(pickedColor, b.dataset.icon); });
     $('#f-color').addEventListener('input', e => setPicked(e.target.value, pickedIcon));
@@ -739,7 +795,7 @@
     };
     // dvojklik do dráhy = nová událost v tom roce a náboženství
     svg.addEventListener('dblclick', e => {
-      if (e.target.closest('.ev, .cl')) return;
+      if (e.target.closest('.ev, .cl') || !OSA.teacher) return;
       const r = svg.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
       if (x < gutter || y < rulerH) return;
       const lane = rels.filter(q => st.rel.has(q.id))[Math.floor((y - rulerH) / laneH)];

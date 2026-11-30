@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Časová osa náboženství</title>
-<meta name="description" content="Zoomovací časová osa křesťanství, islámu, buddhismu, judaismu a hinduismu s konkrétními letopočty. Filtrování podle náboženství a typu události.">
+<title>Časové osy</title>
+<meta name="description" content="Školní aplikace pro časové osy: vlastní projekty s kategoriemi, události s obrázky, kvíz a ukázkový Atlas náboženství.">
 <meta name="theme-color" content="#d9c08a">
-<script>(function(){try{var t=JSON.parse(localStorage.getItem("osa:theme"));if(t!=="dark"&&t!=="light")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t;if(t==="dark")document.querySelector("meta[name=theme-color]").setAttribute("content","#1b160f")}catch(e){}})()</script>
+<script>(function(){try{var t=JSON.parse(localStorage.getItem("osa:theme"));if(t!=="dark"&&t!=="light")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";var s=JSON.parse(localStorage.getItem("osa:skin"));document.documentElement.dataset.skin=s==="modern"?"modern":"pergamen";document.documentElement.dataset.theme=t;if(t==="dark")document.querySelector("meta[name=theme-color]").setAttribute("content","#1b160f")}catch(e){}})()</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Osa náboženství">
+<meta name="apple-mobile-web-app-title" content="Časové osy">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,700;1,400&family=MedievalSharp&display=swap">
@@ -21,13 +21,28 @@
 <body>
 <div class="page">
   <header class="banner">
-    <h1><span class="drop">Č</span>asová osa náboženství</h1>
+    <button id="back" class="btn small back-btn" type="button" hidden aria-label="Zpět na výběr projektů" title="Zpět na výběr projektů">←</button>
+    <h1 id="app-title"><span class="drop">Č</span>asové osy</h1>
     <div class="banner-tools">
       <button id="install" class="btn small install" type="button" hidden aria-label="Nainstalovat aplikaci" title="Nainstalovat aplikaci">⬇</button>
       <button id="theme" class="btn small theme-btn" type="button" aria-label="Přepnout na tmavý režim" title="Světlý nebo tmavý režim">☾</button>
+      <div class="menu-wrap"><button id="menu-btn" class="btn small theme-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Nabídka" title="Nabídka">⚙</button>
+        <div id="app-menu" class="app-menu" hidden>
+          <div class="menu-h">Vzhled</div>
+          <div class="menu-seg"><button type="button" data-skin="pergamen" aria-pressed="true">Pergamen</button><button type="button" data-skin="modern" aria-pressed="false">Moderní</button></div>
+          <div class="menu-h">Učitel</div>
+          <button id="m-teacher" type="button">🔒 Přihlásit se jako učitel</button>
+          <button id="m-pass" type="button" class="teacher-only">🔑 Změnit nebo sdílet heslo</button>
+          <button id="m-proj" type="button" class="teacher-only" hidden>⚙ Nastavení tohoto projektu</button>
+          <button id="m-help" type="button">❓ Návod pro učitele</button>
+        </div></div>
     </div>
   </header>
+  <div id="teacher-bar" class="teacher-bar" hidden>Režim učitele je zapnutý <button id="t-off" type="button" class="btn small">Odhlásit</button></div>
 
+  <section id="home" class="home" aria-label="Výběr projektů" hidden></section>
+
+  <div id="app" hidden>
   <nav id="nav" class="nav" aria-label="Části aplikace">
     <button type="button" data-tab="osa" aria-pressed="true">Osa</button>
     <button type="button" data-tab="mapa" aria-pressed="false">Mapa</button>
@@ -39,12 +54,12 @@
 
   <div id="pane-osa" class="pane">
   <section class="tools" aria-label="Filtry">
-    <div class="tool-row scrollrow"><span class="tool-label">Náboženství</span><div id="rel-chips" class="chips"></div></div>
+    <div class="tool-row scrollrow"><span class="tool-label" data-lbl="lane">Náboženství</span><div id="rel-chips" class="chips"></div></div>
     <div class="tool-row scrollrow"><span class="tool-label">Druh</span><div id="cat-chips" class="chips"></div></div>
     <div class="tool-row find">
-      <input id="q" type="search" placeholder="Hledat: koncil, chrám, 1517…" aria-label="Hledat" autocomplete="off" spellcheck="false">
+      <input id="q" type="search" placeholder="Hledat…" aria-label="Hledat" autocomplete="off" spellcheck="false">
       <button id="reset-filters" class="btn small" type="button" title="Zrušit filtry">Zrušit filtry</button>
-      <button id="add-ev" class="btn primary small" type="button">＋ Událost</button>
+      <button id="add-ev" class="btn primary small teacher-only" type="button">＋ Událost</button>
     </div>
   </section>
 
@@ -92,7 +107,7 @@
     <ol id="list"></ol>
   </details>
 
-  <details id="mine" class="list mine">
+  <details id="mine" class="list mine teacher-only">
     <summary>Moje materiály <span id="mine-n"></span></summary>
     <div class="mine-body">
       <div class="store-info">
@@ -123,16 +138,18 @@
   <section id="pane-osobnosti" class="pane" hidden aria-label="Osobnosti"></section>
   <section id="pane-svatky" class="pane" hidden aria-label="Kalendář svátků"></section>
 
+  </div>
+
   <footer class="foot">
-    <p>Letopočty označené „kolem“ jsou přibližné nebo se u nich historici neshodují (například datace Buddhy, exodu či védských textů). Období jsou schematická. Data vznikla pro tuto ukázku a je rozumné je před studijním použitím ověřit v odborné literatuře.</p>
+    <p id="foot-atlas" hidden>Letopočty označené „kolem“ jsou přibližné nebo se u nich historici neshodují (například datace Buddhy, exodu či védských textů). Období jsou schematická. Data vznikla pro tuto ukázku a je rozumné je před studijním použitím ověřit v odborné literatuře.</p>
   </footer>
 </div>
 <dialog id="dlg" class="dlg" aria-labelledby="dlg-title">
   <form id="ev-form" method="dialog" novalidate autocomplete="off">
     <h2 id="dlg-title">Přidat vlastní událost</h2>
-    <label class="f"><span>Náboženství</span><select id="f-rel"></select></label>
+    <label class="f"><span data-lbl="one">Náboženství</span><select id="f-rel"></select></label>
     <fieldset id="new-rel" class="f-box" hidden>
-      <legend>Nové náboženství</legend>
+      <legend data-lbl="new">Nové náboženství</legend>
       <label class="f"><span>Název (nejvýše 30 znaků)</span><input id="f-rname" type="text" maxlength="30"></label>
       <div class="f"><span>Barva</span>
         <div class="colors"><div id="f-swatches" class="swatches"></div><input id="f-color" type="color" value="#8a5a2b" aria-label="Vlastní barva"></div></div>
@@ -152,14 +169,19 @@
     <label class="f"><span>Název události</span><input id="f-t" type="text" maxlength="80" placeholder="např. Upálení mistra Jana Husa"></label>
     <label class="f"><span>Popis (volitelné)</span><textarea id="f-x" rows="4" maxlength="800"></textarea></label>
     <label class="f"><span>Odkaz na zdroj (volitelné)</span><input id="f-s" type="url" inputmode="url" placeholder="https://…"></label>
-    <label class="f"><span>Odkaz na obrázek (volitelné)</span><input id="f-i" type="url" inputmode="url" placeholder="https://…"></label>
+    <div class="f"><span>Obrázek (volitelné)</span>
+      <div class="img-row"><label class="btn small filebtn">Nahrát soubor<input id="f-file" type="file" accept="image/*" hidden></label><span class="muted">nebo odkaz:</span></div>
+      <input id="f-i" type="url" inputmode="url" placeholder="https://…">
+      <div id="f-prev" class="f-prev" hidden><img alt="Náhled obrázku"><button id="f-prev-x" class="btn small" type="button">Odebrat obrázek</button></div></div>
     <p id="f-err" class="f-err" role="alert" hidden></p>
     <p class="f-note">Událost se uloží jen v tomto prohlížeči (localStorage). Chceš-li ji mít jinde, použij Export v části Moje materiály.</p>
     <div class="acts"><button id="f-save" class="btn primary" type="submit">Uložit na osu</button><button id="f-cancel" class="btn" type="button">Zrušit</button></div>
   </form>
 </dialog>
+<dialog id="dlg-gen" class="dlg dlg-gen"></dialog>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="js/osa.js"></script>
+<script src="js/projekty.js"></script>
 <script src="js/sdileni.js"></script>
 <script src="js/nav.js"></script>
 <script src="js/pwa.js"></script>

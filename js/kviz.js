@@ -13,6 +13,7 @@
 
   window.OSA_TABS.kviz = { init(p) { pane = p; setup(); }, show() { if (!run) setup(); }, hide() {} };
 
+  const atlas = () => !!OSA.project?.builtin;
   const evs = () => OSA.events.filter(e => cfg.rel === 'all' || e.r === cfg.rel);
 
   // ---------- generování otázek ----------
@@ -33,12 +34,12 @@
     if (kind === 'year') return { kind, e, q: `Kdy se stalo: „${e.t}“?`, sub: r.name, opts: yearOptions(e) };
     if (kind === 'rel') {
       const rels = OSA.rels.filter(x => OSA.events.some(v => v.r === x.id)).slice(0, 8);
-      return { kind, e, q: `Ke kterému náboženství patří: „${e.t}“ (${OSA.span(e)})?`, sub: cat.name, opts: rels.map(x => ({ label: x.name, ok: x.id === e.r, color: x.color })) };
+      return { kind, e, q: atlas() ? `Ke kterému náboženství patří: „${e.t}“ (${OSA.span(e)})?` : `Do které dráhy patří: „${e.t}“ (${OSA.span(e)})?`, sub: cat.name, opts: rels.map(x => ({ label: x.name, ok: x.id === e.r, color: x.color })) };
     }
     if (kind === 'event') {
       const same = OSA.events.filter(v => v.r === e.r && v.id !== e.id && Math.abs(v.y - e.y) > 10);
       if (same.length < 3) return make('year', pool);
-      return { kind, e, q: `Co se stalo u náboženství ${r.name} v letech ${OSA.span(e)}?`, sub: cat.name, opts: shuffle([{ label: e.t, ok: true }, ...pick(same, 3).map(v => ({ label: v.t, ok: false }))]) };
+      return { kind, e, q: atlas() ? `Co se stalo u náboženství ${r.name} v letech ${OSA.span(e)}?` : `Co se stalo v dráze ${r.name} v letech ${OSA.span(e)}?`, sub: cat.name, opts: shuffle([{ label: e.t, ok: true }, ...pick(same, 3).map(v => ({ label: v.t, ok: false }))]) };
     }
     // order
     const same = OSA.events.filter(v => v.r === e.r && Math.abs(v.y - e.y) > 15);
@@ -59,12 +60,12 @@
 
   // ---------- obrazovky ----------
   function setup() {
-    run = null;
+    run = null; if (cfg.rel !== 'all' && !OSA.relById[cfg.rel]) cfg.rel = 'all';
     const best = store.get('kvizBest', 0), relOpts = OSA.rels.map(r => `<option value="${r.id}" ${cfg.rel === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
     pane.innerHTML = `<div class="kz-card"><h2>Kvíz z časové osy</h2>
       <p class="muted">Otázky se berou z událostí na ose (včetně těch, které jsi přidal sám). Za správnou odpověď jsou body, za sérii správných odpovědí bonus.</p>
       <label class="f"><span>Typ otázek</span><select id="kz-type">${[['mix', 'Mix všeho'], ['year', 'Kdy se to stalo'], ['rel', 'Které náboženství'], ['event', 'Co se stalo'], ['order', 'Co bylo dříve']].map(([v, n]) => `<option value="${v}" ${cfg.type === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      <label class="f"><span>Náboženství</span><select id="kz-rel"><option value="all">Všechna</option>${relOpts}</select></label>
+      <label class="f"><span>${atlas() ? 'Náboženství' : 'Dráha'}</span><select id="kz-rel"><option value="all">Všechna</option>${relOpts}</select></label>
       <label class="f"><span>Počet otázek</span><select id="kz-n">${[5, 10, 20].map(n => `<option ${cfg.count === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <div class="acts"><button id="kz-go" class="btn primary" type="button">Začít kvíz</button></div>
       <p class="muted small">${best ? `Tvůj nejlepší výsledek: ${best} bodů.` : 'Zatím žádný výsledek.'}</p></div>`;

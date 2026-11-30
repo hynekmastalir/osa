@@ -1,6 +1,20 @@
-# Časová osa náboženství
+# Časové osy: školní aplikace
 
-Zoomovací časová osa křesťanství, islámu, buddhismu, judaismu a hinduismu s konkrétními letopočty, filtry, popisem událostí a vlastními materiály. Statická stránka bez build kroku, instalovatelná jako aplikace (PWA).
+Aplikace pro tvorbu a prohlížení časových os ve škole. Obsahuje ukázkový projekt **Atlas náboženství** (osa, mapa, kvíz, porovnání, osobnosti, svátky) a umožňuje učiteli vytvářet vlastní projekty v kategoriích. Statická stránka bez build kroku a bez serveru, instalovatelná jako aplikace (PWA).
+
+## Jak to funguje
+
+- **Úvodní obrazovka:** projekty podle kategorií (Náboženství, Dějepis, Ostatní, další si učitel přidá). Šipka ← v záhlaví vrací na výběr.
+- **Učitel** se přihlásí zámkem v nabídce ⚙ (heslo) a může: zakládat projekty (prázdná osa nebo kopie existujícího), pojmenovat je, nastavit kategorii, náhledový obrázek, dráhy a druhy událostí, přidávat události s obrázkem, zdrojem a popisem a mazat je. **Žáci** projekty jen prohlížejí, kvízují a sdílejí.
+- **Vzhled:** Pergamen nebo Moderní (neutrální), každý světlý i tmavý (⚙ a ☾).
+- **Sdílení se žáky (bez serveru):**
+  1. soubor projektu (⋮ → Sdílet) pošle učitel žákům, ti ho „Importují“,
+  2. odkaz s textem projektu (bez obrázků),
+  3. zveřejnění pro třídu: soubor do složky `projekty/` a jeho jméno do `projekty/index.json` (viz `projekty/README.md`).
+- **Kde jsou data:** projekty učitele jsou v IndexedDB jeho prohlížeče. Export je záloha. Smazání dat stránky je smaže.
+- **Heslo:** výchozí heslo je jen v prohlížeči učitele. Aby platilo na všech zařízeních (a žák si nemohl nastavit vlastní), vytvoř v aplikaci „Změnit nebo sdílet heslo → Připravit soubor pro třídu“ a vlož výsledek do `data/ucitel.json`. Bez serveru jde o ochranu před omylem, ne před zkušeným žákem.
+
+## Atlas náboženství
 
 Adresa po nasazení: `https://hynekmastalir.github.io/atlas-nabozenstvi/`
 
