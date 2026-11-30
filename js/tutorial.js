@@ -142,9 +142,7 @@
     promptEl.addEventListener('click', e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; hidePrompt(); if (a === 'go') start(name); else if (a === 'never') store.set('tutAsk-' + name, 'never'); else store.set('tutAsk-' + name, Date.now()); });
     document.body.appendChild(promptEl);
   }
-  function welcome() {
-    if (S || !OSA.modal) return; store.set('welcome', true);
-    OSA.modal({ title: 'Co všechno aplikace umí', html: `<ul class="welcome">
+  const FEATURES = `<ul class="welcome">
       <li>🗂 <b>Projekty v kategoriích</b>: časové osy k dějepisu, zeměpisu, literatuře i dalším předmětům.</li>
       <li>⏳ <b>Osa s dráhami</b>: zoom, posun, filtry, hledání a svitek s popisem a obrázkem u každé události.</li>
       <li>✏️ <b>Učitel</b> tvoří vlastní osy z šablon, nahrává obrázky a zadává úkoly.</li>
@@ -152,15 +150,45 @@
       <li>📤 <b>Odevzdané práce</b>: nahrání víc souborů najednou, seznam jmen, poznámka ke každému žákovi a stav „zobrazeno“.</li>
       <li>🧠 <b>Kvíz</b> s výsledky pro učitele, 🗺 mapa, porovnání, osobnosti a svátky v Atlasu náboženství.</li>
       <li>🖨 <b>Pracovní list</b> k tisku, export do PNG a sdílení odkazem nebo souborem.</li>
-      <li>🌙 Tmavý i světlý vzhled, funguje i offline a jde ho dát na školní server.</li></ul>`,
+      <li>🌙 Tmavý i světlý vzhled, funguje i offline a jde ho dát na školní server.</li></ul>`;
+  const storage = server => server
+    ? `<ul class="welcome">
+      <li>🖥 <b>Projekty učitele</b> jsou na školním serveru ve složce <code>projekty/</code> (uvnitř datové složky serveru, <code>DATA_DIR</code>). Žáci je vidí hned, jen ke čtení.</li>
+      <li>📥 <b>Odevzdané práce</b> a <b>výsledky kvízu</b> se ukládají na server (<code>odevzdani/</code>, <code>vysledky.jsonl</code>). Vidí je jen přihlášený učitel.</li>
+      <li>🔑 <b>Heslo učitele</b> je na serveru (zahashované) a přihlášení platí 8 hodin.</li>
+      <li>📝 <b>Poznámky k žákům</b> a stav „zobrazeno“ jsou jen v prohlížeči učitele.</li>
+      <li>🧒 <b>Rozpracované práce žáků</b> zůstávají v jejich prohlížeči, dokud je neodevzdají.</li>
+      <li>💾 <b>Záloha:</b> stačí zkopírovat datovou složku serveru.</li></ul>`
+    : `<ul class="welcome">
+      <li>💻 <b>Vše se ukládá jen v tomto prohlížeči</b> (v tomto zařízení): projekty v úložišti IndexedDB, nastavení a poznámky v localStorage. Nic se neposílá na internet.</li>
+      <li>🧹 Data zmizí, když smažeš data stránek nebo použiješ anonymní okno. Proto si projekty zálohuj do souboru (⋮ u projektu → Sdílet).</li>
+      <li>📦 <b>Sdílení se žáky:</b> soubor <code>.osa.json</code>, odkaz, nebo soubor ve složce <code>projekty/</code> na školním webu, který pak vidí všichni.</li>
+      <li>📤 <b>Odevzdání práce:</b> žák stáhne soubor a pošle ho učiteli. Učitel jich nahraje víc najednou v Odevzdané práce.</li>
+      <li>📝 <b>Poznámky k žákům</b> a stav „zobrazeno“ jsou v prohlížeči učitele.</li>
+      <li>🔑 <b>Heslo učitele</b> chrání jen úpravy v aplikaci, není to zabezpečení serveru. Pro skutečné přihlášení slouží serverový režim.</li></ul>`;
+  const HOW = `<ol class="welcome">
+      <li>Na úvodní obrazovce vybereš projekt. Atlas náboženství je ukázka.</li>
+      <li>Učitel se přihlásí zámkem v nabídce ⚙ a vytvoří projekt (Nový projekt, šablona, dráhy, druhy událostí, obrázek).</li>
+      <li>Události přidává v nabídce Akce nebo dvojklikem do dráhy, každá má rok, popis, zdroj a obrázek.</li>
+      <li>Projekt pošle žákům (soubor, odkaz, nebo server). Zapne-li úkol, žák si vytvoří vlastní osu a odevzdá ji.</li>
+      <li>Učitel práce prohlíží, píše poznámky a v kvízu sleduje výsledky.</li></ol>`;
+  function info(first) {
+    if (S || !OSA.modal) return; store.set('welcome', true);
+    const server = !!OSA.proj?.server?.();
+    const d = OSA.modal({ title: first ? 'Co všechno aplikace umí' : 'Info o aplikaci', wide: true,
+      html: `<div class="info-tabs" role="tablist"><button type="button" class="btn small" data-t="0" aria-pressed="true">Co umí</button><button type="button" class="btn small" data-t="1" aria-pressed="false">Kam se ukládají soubory</button><button type="button" class="btn small" data-t="2" aria-pressed="false">Jak to funguje</button></div>
+        <div class="info-pane">${FEATURES}</div><div class="info-pane" hidden>${storage(server)}</div><div class="info-pane" hidden>${HOW}</div>`,
       buttons: [{ label: 'Zavřít' }, { label: 'Spustit tutoriál', primary: true, run: () => { setTimeout(() => start('zak'), 250); } }] });
+    const tabs = d.querySelector('.info-tabs'), panes = d.querySelectorAll('.info-pane');
+    tabs.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; tabs.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); panes.forEach((p, i) => { p.hidden = i !== +b.dataset.t; }); });
   }
+  const welcome = () => info(true);
   function maybeAsk() {
     if (store.get('welcome', false) || store.get('tutDone-zak', false)) return;
     setTimeout(() => { if (!$('#home').hidden) welcome(); }, 900);
   }
   window.OSA_TUT = {
-    start, stop: () => stop(), active: () => !!S,
+    start, info: () => info(false), stop: () => stop(), active: () => !!S,
     onTeacher() { if (!store.get('tutDone-ucitel', false) && store.get('tutAsk-ucitel', null) == null) setTimeout(() => ask('ucitel', 'Jsi v režimu učitele. Chceš projít tutoriál tvorby projektů?'), 700); },
   };
   document.addEventListener('DOMContentLoaded', maybeAsk); if (document.readyState !== 'loading') maybeAsk();

@@ -251,6 +251,7 @@
   $('#m-teacher').addEventListener('click', teacherFlow); $('#t-off').addEventListener('click', teacherFlow);
   const projSettings = () => { closeMenu(); if (curId) settingsDialog(curId); };
   $('#m-proj').addEventListener('click', projSettings); $('#m-proj2').addEventListener('click', projSettings);
+  $('#m-info').addEventListener('click', () => { closeMenu(); window.OSA_TUT?.info(); });
   $('#m-tut-zak').addEventListener('click', () => { closeMenu(); window.OSA_TUT?.start('zak'); }); $('#m-tut-uc').addEventListener('click', () => { closeMenu(); window.OSA_TUT?.start('ucitel'); });
   $('#m-pass').addEventListener('click', passwordDialog); $('#m-help').addEventListener('click', () => { closeMenu(); helpDialog(); });
   $('#back').addEventListener('click', () => OSA.showHome());
@@ -298,6 +299,7 @@
             <button id="h-sub" class="teacher-only" type="button" role="menuitem">📤 Odevzdané práce</button>
             <button id="h-res" class="teacher-only" type="button" role="menuitem">📊 Výsledky kvízu</button>
             <div class="dd-sep"></div>
+            <button id="h-info" type="button" role="menuitem">ℹ Info a nápověda</button>
             <button id="h-tut" type="button" role="menuitem">▶ Tutoriál</button>
           </div></div>
         <input id="h-file" type="file" accept=".json,application/json" multiple hidden></div></div>
@@ -313,6 +315,7 @@
     else if (e.target.closest('#h-cats')) categoriesDialog();
     else if (e.target.closest('#h-sub')) submissionsDialog();
     else if (e.target.closest('#h-res')) resultsDialog();
+    else if (e.target.closest('#h-info')) window.OSA_TUT?.info();
     else if (e.target.closest('#h-tut')) window.OSA_TUT?.start('zak');
     else if (e.target.closest('#h-imp')) $('#h-file').click();
   });

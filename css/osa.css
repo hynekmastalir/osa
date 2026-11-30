@@ -524,3 +524,7 @@ html.is-editable:not(.is-teacher) [data-teacher-strict]{display:none!important}
 .sub-state.new{background:var(--accent,#4c9aff);color:#fff;border-color:transparent}
 .sub-state.seen{opacity:.75}
 .sub-note{width:100%;margin-top:6px;box-sizing:border-box;resize:vertical}
+.info-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.info-pane[hidden]{display:none}
+.info-pane code{font-size:.85em;padding:1px 5px;border-radius:5px;background:rgba(128,128,128,.2)}
+.info-pane ol{padding-left:20px;list-style:decimal}
