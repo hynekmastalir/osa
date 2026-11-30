@@ -511,3 +511,16 @@ html:not(.is-teacher):not(.is-editable) .teacher-only{display:none!important}
 #tut.min .tut-text,#tut.min .tut-task,#tut.min .tut-bar,#tut.min .tut-foot,#tut.min .tut-arrow{display:none}
 #tut.min .tut-card{padding:8px 14px}#tut.min .tut-title{margin:0 76px 0 0;font-size:16px}
 html.is-editable:not(.is-teacher) [data-teacher-strict]{display:none!important}
+.welcome{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.welcome li{line-height:1.4}
+.sub-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.subs{display:grid;gap:8px}
+.sub{border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--parch2,transparent)}
+.sub-h{display:flex;gap:8px;align-items:center}
+.sub-name{flex:1;text-align:left;background:none;border:0;color:inherit;font:inherit;cursor:pointer;display:grid;gap:2px;min-height:44px;padding:4px}
+.sub-name small{color:var(--muted,#8b93a1)}
+.sub-name b{text-decoration:underline}
+.sub-state{font-size:.8rem;padding:2px 8px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+.sub-state.new{background:var(--accent,#4c9aff);color:#fff;border-color:transparent}
+.sub-state.seen{opacity:.75}
+.sub-note{width:100%;margin-top:6px;box-sizing:border-box;resize:vertical}

@@ -103,7 +103,7 @@
     const asg = p.assignment && p.assignment.on ? { on: true, text: clean(p.assignment.text, 600) } : null;
     const yr = v => (Number.isInteger(v) && v !== 0 && Math.abs(v) <= 5000 ? v : null);
     const rec = { id: 'p-' + Date.now().toString(36) + rid(), name, category: stu ? 'Odevzdané práce' : clean(p.category, 30) || cats[cats.length - 1], cover: p.cover && validImg(p.cover) ? p.cover : '', from: yr(p.from), to: yr(p.to), lanes, categories, events, created: Date.now(), updated: Date.now() };
-    if (stu) rec.student = stu; if (asg) rec.assignment = asg;
+    if (stu) rec.student = stu; if (asg) rec.assignment = asg; if (stu && p.sid) rec.sid = String(p.sid).replace(/[^\w-]/g, '').slice(0, 40);
     if (JSON.stringify(rec).length > MAX_BYTES) throw new Error('projekt je příliš velký (nad 15 MB), zmenši obrázky');
     return rec;
   }
@@ -300,7 +300,7 @@
             <div class="dd-sep"></div>
             <button id="h-tut" type="button" role="menuitem">▶ Tutoriál</button>
           </div></div>
-        <input id="h-file" type="file" accept=".json,application/json" hidden></div></div>
+        <input id="h-file" type="file" accept=".json,application/json" multiple hidden></div></div>
       ${all.map(c => { const ps = list.filter(p => p.category === c); if (!ps.length && !teacher) return ''; return `<section class="home-cat"><h3>${esc(c)}</h3><div class="tiles">${ps.map(tile).join('') || '<p class="muted small">Zatím žádný projekt.</p>'}</div></section>`; }).join('')}
       <p class="muted small home-note">${SERVER ? 'Projekty učitele jsou uložené na školním serveru a žáci je vidí hned.' : 'Projekty vytvořené učitelem jsou uložené v jeho zařízení. Žákům je pošle souborem, odkazem nebo je zveřejní pro celou třídu.'}</p>`;
     OSA.dropdown($('#h-more'), $('#h-menu'));
@@ -317,8 +317,8 @@
     else if (e.target.closest('#h-imp')) $('#h-file').click();
   });
   $('#home').addEventListener('change', async e => {
-    if (e.target.id !== 'h-file') return; const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    try { const rec = sanitizeProject(JSON.parse(await f.text())); await addUser(rec); toast(`Projekt „${rec.name}“ je přidaný.`); } catch (err) { toast('Import se nezdařil: ' + err.message); }
+    if (e.target.id !== 'h-file') return; const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return;
+    if (fs.length === 1) { try { const rec = sanitizeProject(JSON.parse(await fs[0].text())); await addUser(rec); toast(`Projekt „${rec.name}“ je přidaný.`); } catch (err) { toast('Import se nezdařil: ' + err.message); } } else await importFiles(fs);
   });
   async function addUser(rec) {
     const kind = SERVER && OSA.teacher && !rec.student ? 'server' : 'user';
@@ -514,15 +514,45 @@
       } }, { label: 'Zrušit' }] });
     $('#g-jm', d).select();
   }
+  /* ---------- odevzdané práce: seznam jmen, poznámky, stav zobrazení ---------- */
+  const odev = { get: () => store.get('odev', {}), set(id, patch) { const m = odev.get(); m[id] = { ...(m[id] || {}), ...patch }; store.set('odev', m); } };
+  const subKey = rec => rec.sid ? 's:' + rec.sid : rec.id;
+  function markSeen(rec) { if (!rec?.student) return; const k = subKey(rec); if (!odev.get()[k]?.seen) odev.set(k, { seen: new Date().toISOString() }); }
+  async function importFiles(files) {              // více souborů najednou
+    let ok = 0, bad = 0;
+    for (const f of files) {
+      try { const rec = sanitizeProject(JSON.parse(await f.text())); await addUser(rec); ok++; } catch { bad++; }
+    }
+    toast(`Přidáno prací: ${ok}${bad ? ', nezdařilo se: ' + bad : ''}.`);
+    return ok;
+  }
   async function submissionsDialog() {
-    if (!SERVER) { modal({ title: 'Odevzdané práce', html: '<p>Žáci odevzdávají práci jako soubor (v jejich projektu „Odevzdat učiteli“). Soubory otevři tlačítkem <b>Importovat</b> (Více ▾). Každá práce se objeví v kategorii „Odevzdané práce“ se jménem žáka.</p><p class="muted small">Na školním serveru (server/server.js) se práce odevzdávají přímo a seznam je tady.</p>', buttons: [{ label: 'Zavřít', primary: true }] }); return; }
-    let list = []; try { list = await api('odevzdani'); } catch (e) { toast(e.message); return; }
-    const d = modal({ title: 'Odevzdané práce', wide: true, html: list.length ? `<div class="tbl">${list.map(s => `<div class="tr"><span><b>${esc(s.student?.name || '?')}</b><small>${esc(s.name)} · ${s.events} událostí · ${esc((s.student?.submitted || '').slice(0, 10))}</small></span><button type="button" class="btn small" data-add="${esc(s.id)}">Přidat k projektům</button><button type="button" class="btn small danger" data-rm="${esc(s.id)}">Smazat</button></div>`).join('')}</div>` : '<p class="muted">Zatím nic nebylo odevzdáno.</p>', buttons: [{ label: 'Zavřít', primary: true }] });
-    d.addEventListener('click', async e => {
-      const a = e.target.closest('[data-add]'), r = e.target.closest('[data-rm]');
+    let remote = []; if (SERVER) { try { remote = await api('odevzdani'); } catch (e) { toast(e.message); return; } }
+    const rows = () => {
+      const local = [...projects.values()].filter(p => p.kind === 'user' && p.rec?.student).map(p => ({ key: subKey(p.rec), pid: p.id, who: p.rec.student.name, name: p.rec.name, n: p.rec.events.length, date: (p.rec.student.submitted || '').slice(0, 10) }));
+      const have = new Set(local.map(r => r.key));
+      const srv = remote.filter(s => !have.has('s:' + s.id)).map(s => ({ key: 's:' + s.id, sid: s.id, who: s.student?.name || '?', name: s.name, n: s.events, date: (s.student?.submitted || '').slice(0, 10) }));
+      return [...local, ...srv].sort((a, b) => a.who.localeCompare(b.who, 'cs'));
+    };
+    const draw = d => {
+      const m = odev.get(), list = rows(), seen = list.filter(r => m[r.key]?.seen).length;
+      $('#g-sub', d).innerHTML = list.length
+        ? `<p class="muted small">Zobrazeno ${seen} z ${list.length}. Klepni na jméno a práce se otevře.</p><div class="subs">${list.map(r => `<div class="sub" data-k="${esc(r.key)}"><div class="sub-h"><button type="button" class="sub-name" data-open="${esc(r.pid || '')}" data-sid="${esc(r.sid || '')}"><b>${esc(r.who)}</b><small>${esc(r.name)} · ${r.n} událostí${r.date ? ' · ' + esc(r.date) : ''}</small></button><span class="sub-state ${m[r.key]?.seen ? 'seen' : 'new'}">${m[r.key]?.seen ? 'Zobrazeno ✓' : 'Nové'}</span>${r.sid ? `<button type="button" class="btn small danger" data-rm="${esc(r.sid)}" title="Smazat ze serveru">✕</button>` : ''}</div><textarea class="sub-note" rows="2" maxlength="1000" placeholder="Poznámka k žákovi…" data-note="${esc(r.key)}">${esc(m[r.key]?.note || '')}</textarea></div>`).join('')}</div>`
+        : '<p class="muted">Zatím tu nejsou žádné práce. Klepni na „Nahrát soubory“ a vyber jich víc najednou (žáci je posílají jako soubory .osa.json).</p>';
+    };
+    const d = modal({ title: 'Odevzdané práce', wide: true, html: `<div class="sub-top"><label class="btn small filebtn">Nahrát soubory<input id="g-subfiles" type="file" accept=".json,application/json" multiple hidden></label><span class="muted small">${SERVER ? 'Práce odevzdané přes server se objeví samy.' : 'Vyber najednou víc souborů od žáků.'}</span></div><div id="g-sub"></div>`, buttons: [{ label: 'Zavřít', primary: true }] });
+    draw(d);
+    const g = $('.gen-body', d);
+    $('#g-subfiles', d).addEventListener('change', async e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) { await importFiles(fs); draw(d); } });
+    g.addEventListener('input', e => { const t = e.target.closest('[data-note]'); if (t) odev.set(t.dataset.note, { note: t.value }); });
+    g.addEventListener('click', async e => {
+      const o = e.target.closest('.sub-name'), r = e.target.closest('[data-rm]');
       try {
-        if (a) { const rec = sanitizeProject(await api('odevzdani/' + a.dataset.add)); await addUser(rec); a.textContent = 'Přidáno ✓'; a.disabled = true; }
-        else if (r && confirm('Smazat odevzdanou práci ze serveru?')) { await api('odevzdani/' + r.dataset.rm, { method: 'DELETE' }); r.closest('.tr').remove(); }
+        if (o) {
+          let pid = o.dataset.open;
+          if (!pid) { const rec = sanitizeProject(await api('odevzdani/' + o.dataset.sid)); rec.sid = o.dataset.sid; await addUser(rec); pid = rec.id; remote = remote.filter(s => s.id !== o.dataset.sid); }
+          markSeen(projects.get(pid)?.rec); d.close?.(); location.hash = '#p=' + pid;
+        } else if (r && confirm('Smazat odevzdanou práci ze serveru?')) { await api('odevzdani/' + r.dataset.rm, { method: 'DELETE' }); remote = remote.filter(s => s.id !== r.dataset.rm); draw(d); }
       } catch (err) { gerr(err.message); }
     });
   }
@@ -561,6 +591,7 @@
     if (h.import) { showHome(); await importFromLink(h.import); return; }
     let pid = h.p;
     if (!pid && (h.e || h.v || h.r || ['osa', 'mapa', 'kviz', 'porovnani', 'osobnosti', 'svatky'].includes(h._first))) pid = ATLAS;   // starší odkazy bez projektu patří Atlasu
+    if (OSA.teacher && pid && projects.get(pid)?.rec?.student) markSeen(projects.get(pid).rec);
     if (pid && projects.has(pid)) { if (pid !== curId) await openProject(pid); else if (!$('#home').hidden) await openProject(pid); }
     else showHome();
   }

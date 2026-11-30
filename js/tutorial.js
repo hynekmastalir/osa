@@ -142,9 +142,22 @@
     promptEl.addEventListener('click', e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; hidePrompt(); if (a === 'go') start(name); else if (a === 'never') store.set('tutAsk-' + name, 'never'); else store.set('tutAsk-' + name, Date.now()); });
     document.body.appendChild(promptEl);
   }
+  function welcome() {
+    if (S || !OSA.modal) return; store.set('welcome', true);
+    OSA.modal({ title: 'Co všechno aplikace umí', html: `<ul class="welcome">
+      <li>🗂 <b>Projekty v kategoriích</b>: časové osy k dějepisu, zeměpisu, literatuře i dalším předmětům.</li>
+      <li>⏳ <b>Osa s dráhami</b>: zoom, posun, filtry, hledání a svitek s popisem a obrázkem u každé události.</li>
+      <li>✏️ <b>Učitel</b> tvoří vlastní osy z šablon, nahrává obrázky a zadává úkoly.</li>
+      <li>🎓 <b>Žáci</b> si vytvoří vlastní osu a odevzdají ji.</li>
+      <li>📤 <b>Odevzdané práce</b>: nahrání víc souborů najednou, seznam jmen, poznámka ke každému žákovi a stav „zobrazeno“.</li>
+      <li>🧠 <b>Kvíz</b> s výsledky pro učitele, 🗺 mapa, porovnání, osobnosti a svátky v Atlasu náboženství.</li>
+      <li>🖨 <b>Pracovní list</b> k tisku, export do PNG a sdílení odkazem nebo souborem.</li>
+      <li>🌙 Tmavý i světlý vzhled, funguje i offline a jde ho dát na školní server.</li></ul>`,
+      buttons: [{ label: 'Zavřít' }, { label: 'Spustit tutoriál', primary: true, run: () => { setTimeout(() => start('zak'), 250); } }] });
+  }
   function maybeAsk() {
-    if (store.get('tutDone-zak', false) || store.get('tutAsk-zak', null) != null) return;
-    setTimeout(() => { if (!$('#home').hidden) ask('zak', 'Jsi tu poprvé? Projdi si krátký tutoriál (asi minuta), kde si všechno hned vyzkoušíš.'); }, 1200);
+    if (store.get('welcome', false) || store.get('tutDone-zak', false)) return;
+    setTimeout(() => { if (!$('#home').hidden) welcome(); }, 900);
   }
   window.OSA_TUT = {
     start, stop: () => stop(), active: () => !!S,
