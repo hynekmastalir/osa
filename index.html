@@ -13,9 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Časové osy">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,700;1,400&family=MedievalSharp&display=swap">
+<link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="css/osa.css">
 </head>
 <body>
@@ -32,8 +30,10 @@
           <div class="menu-seg"><button type="button" data-skin="pergamen" aria-pressed="true">Pergamen</button><button type="button" data-skin="modern" aria-pressed="false">Moderní</button></div>
           <div class="menu-h">Učitel</div>
           <button id="m-teacher" type="button">🔒 Přihlásit se jako učitel</button>
-          <button id="m-pass" type="button" class="teacher-only">🔑 Změnit nebo sdílet heslo</button>
-          <button id="m-proj" type="button" class="teacher-only" hidden>⚙ Nastavení tohoto projektu</button>
+          <button id="m-pass" type="button" class="teacher-only" data-teacher-strict>🔑 Změnit nebo sdílet heslo</button>
+          <button id="m-proj" type="button" hidden>⚙ Nastavení tohoto projektu</button>
+          <button id="m-tut-zak" type="button">▶ Tutoriál pro žáky</button>
+          <button id="m-tut-uc" type="button">▶ Tutoriál pro učitele</button>
           <button id="m-help" type="button">❓ Návod pro učitele</button>
         </div></div>
     </div>
@@ -52,14 +52,26 @@
     <button type="button" data-tab="svatky" aria-pressed="false">Svátky</button>
   </nav>
 
+  <div id="asg-bar" class="asg-bar" hidden></div>
+
   <div id="pane-osa" class="pane">
   <section class="tools" aria-label="Filtry">
     <div class="tool-row scrollrow"><span class="tool-label" data-lbl="lane">Náboženství</span><div id="rel-chips" class="chips"></div></div>
     <div class="tool-row scrollrow"><span class="tool-label">Druh</span><div id="cat-chips" class="chips"></div></div>
     <div class="tool-row find">
       <input id="q" type="search" placeholder="Hledat…" aria-label="Hledat" autocomplete="off" spellcheck="false">
-      <button id="reset-filters" class="btn small" type="button" title="Zrušit filtry">Zrušit filtry</button>
-      <button id="add-ev" class="btn primary small teacher-only" type="button">＋ Událost</button>
+      <div class="dd-wrap"><button id="act-btn" class="btn small dd-btn" type="button" aria-haspopup="true" aria-expanded="false">Akce ▾</button>
+        <div id="act-menu" class="dd-menu right" hidden role="menu">
+          <button id="add-ev" class="teacher-only" type="button" role="menuitem">＋ Přidat událost</button>
+          <button id="m-proj2" type="button" role="menuitem" hidden>⚙ Nastavení projektu</button>
+          <button id="act-submit" type="button" role="menuitem" hidden>📤 Odevzdat učiteli</button>
+          <button id="reset-filters" type="button" role="menuitem">Zrušit filtry</button>
+          <div class="dd-sep"></div>
+          <button type="button" data-share="link" role="menuitem">🔗 Odkaz na tento pohled</button>
+          <button type="button" data-share="png" role="menuitem">🖼 Uložit osu jako obrázek</button>
+          <button type="button" data-share="print" role="menuitem">🖨 Tisk nebo PDF</button>
+          <button type="button" data-share="sheet" role="menuitem">📝 Pracovní list</button>
+        </div></div>
     </div>
   </section>
 
@@ -69,16 +81,8 @@
         <button id="zoom-out" class="seal" type="button" aria-label="Oddálit" title="Oddálit">−</button>
         <button id="zoom-in" class="seal" type="button" aria-label="Přiblížit" title="Přiblížit">+</button>
       </div>
-      <div id="presets" class="presets" role="group" aria-label="Období"></div>
+      <div class="dd-wrap"><button id="preset-btn" class="btn small dd-btn" type="button" aria-haspopup="true" aria-expanded="false">Období ▾</button><div id="presets" class="dd-menu" hidden role="menu" aria-label="Období"></div></div>
       <div id="range" class="range" aria-live="polite"></div>
-      <div class="share">
-        <button id="share-btn" class="seal small" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Sdílet a exportovat" title="Sdílet a exportovat">⇪</button>
-        <div id="share-menu" class="share-menu" hidden>
-          <button type="button" data-share="link">🔗 Kopírovat odkaz na tento pohled</button>
-          <button type="button" data-share="png">🖼 Uložit osu jako obrázek</button>
-          <button type="button" data-share="print">🖨 Tisk nebo PDF</button>
-        </div>
-      </div>
     </div>
     <div id="tl" class="tl" tabindex="0" aria-label="Časová osa. Šipky posouvají, plus a mínus mění měřítko.">
       <svg id="svg" role="img" aria-label="Časová osa náboženství"></svg>
@@ -179,9 +183,11 @@
   </form>
 </dialog>
 <dialog id="dlg-gen" class="dlg dlg-gen"></dialog>
+<div id="ws" class="ws" aria-hidden="true"></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="js/osa.js"></script>
 <script src="js/projekty.js"></script>
+<script src="js/tutorial.js"></script>
 <script src="js/sdileni.js"></script>
 <script src="js/nav.js"></script>
 <script src="js/pwa.js"></script>

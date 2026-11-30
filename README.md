@@ -28,6 +28,15 @@ Adresa po nasazení: `https://hynekmastalir.github.io/atlas-nabozenstvi/`
 - **Svátky:** kalendář na zvolený rok. Velikonoce, židovské a islámské svátky se počítají, ostatní jsou pevné nebo přibližné (`data/svatky.json`).
 - **Sdílení a export:** odkaz na událost (`#e=ID`) nebo pohled, uložení osy jako PNG, tisk do PDF.
 
+## Další možnosti
+
+- **Tutoriály** (žák a učitel) se spouští z nabídky ⋯, při prvním otevření se nabídnou; lze je kdykoli zavřít (✕ nebo Esc).
+- **Šablony** pro dějepis, zeměpis, literaturu, vynálezy a životopis.
+- **Úkoly:** učitel zapne u projektu „Úkol pro žáky“, žák si vytvoří vlastní osu a odevzdá ji (soubor nebo server).
+- **Pracovní list** k tisku (roky, události, dráha, vzor; s klíčem pro učitele) v nabídce Akce.
+- **Výsledky kvízu** pro učitele (kód nebo server, export CSV).
+- **Serverový režim** (volitelný) a nasazení: viz [`nasazeni/README.md`](nasazeni/README.md).
+
 ## Soubory
 
 - `index.html`, `css/osa.css`, `js/osa.js`: aplikace

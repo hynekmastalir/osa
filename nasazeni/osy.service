@@ -1,0 +1,12 @@
+# systemd: /etc/systemd/system/osy.service  (systemctl enable --now osy)
+[Unit]
+Description=Časové osy
+After=network.target
+[Service]
+WorkingDirectory=/opt/osy
+Environment=PORT=8080 DATA_DIR=/var/lib/osy
+ExecStart=/usr/bin/node server/server.js
+Restart=on-failure
+User=osy
+[Install]
+WantedBy=multi-user.target

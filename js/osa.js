@@ -33,6 +33,20 @@
   const MINOR = { 5: 1, 10: 1, 20: 5, 25: 5, 50: 10, 100: 10, 200: 50, 250: 50, 500: 100, 1000: 100 };
   const STEPS = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
 
+  /* ---------- rozbalovací nabídky (tlačítko + seznam), zavírají se klepnutím mimo, Esc nebo volbou položky ---------- */
+  const openMenus = new Set();
+  function dropdown(btn, menu, { onOpen } = {}) {
+    const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); openMenus.delete(close); };
+    btn.addEventListener('click', e => {
+      e.stopPropagation(); const was = !menu.hidden; [...openMenus].forEach(c => c());
+      if (!was) { menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); openMenus.add(close); onOpen?.(); }
+    });
+    menu.addEventListener('click', e => { if (e.target.closest('button')) close(); });
+    return close;
+  }
+  document.addEventListener('click', e => { [...openMenus].forEach(c => c()); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') [...openMenus].forEach(c => c()); });
+
   /* ---------- barevné schéma (světlé a tmavé) pro kresbu osy ---------- */
   const PAL = {
     'pergamen-light': { per: ['#d9bf86', '#e6c76a', '#d7b98f', '#cfb69a'], line: '#6b4a1e', grid: 'rgba(107,74,30,.28)', laneA: 'rgba(255,248,220,.30)', laneB: 'rgba(150,100,40,.10)', gut: '#e3cf9b', sel: '#a3281a', selFill: 'rgba(163,40,26,.14)', bg: '#ecdcb0', meta: '#d9c08a', shs: '#f0d27a', ls: '#e8c767' },
@@ -98,7 +112,7 @@
   }
   // projekt: { id, name, builtin, data:{religions,categories,periods,events}, from, to, filtersKey, loadCustom(), save(custom) }
   function openProject(p) {
-    cur = p; D = p.data; LBL = p.builtin ? LABELS.atlas : LABELS.other;
+    cur = p; document.documentElement.classList.toggle('is-editable', !!p.editable); D = p.data; LBL = p.builtin ? LABELS.atlas : LABELS.other;
     custom = sanitizeCustom(p.loadCustom());
     rebuild();
     const saved = store.get(p.filtersKey, null);
@@ -113,6 +127,7 @@
     measure(); fit(false);
     if (!started) {
       started = true; bind(); bindForm(); publish();
+      dropdown($('#act-btn'), $('#act-menu')); dropdown($('#preset-btn'), $('#presets'));
       applyTheme(themeNow(), false);
       matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', e => { if (store.get('theme', null) == null) applyTheme(e.matches ? 'dark' : 'light', false); });
       new ResizeObserver(() => { const old = W; measure(); if (old) { clampView(); } refresh(); }).observe(tl);
@@ -125,11 +140,11 @@
   }
 
   /* ---------- rozhraní pro ostatní části aplikace (mapa, kvíz, porovnání, osobnosti, svátky, sdílení) ---------- */
-  const OSA = window.OSA = { ready: false, onSelect: null, teacher: false, openProject };
+  const OSA = window.OSA = { ready: false, onSelect: null, teacher: false, openProject, dropdown };
   function publish() {
     // getter funkce se musí přenést jako vlastnosti (Object.assign by je vyhodnotil jednou a uložil starou hodnotu)
     Object.defineProperties(OSA, Object.getOwnPropertyDescriptors({
-      ready: true, span, fy, esc, select, closeScroll, toast, refresh, get project() { return cur; }, get skin() { return skinNow(); }, setSkin: applySkin, setTheme: applyTheme, get labels() { return LBL; }, get theme() { return themeNow(); }, get pal() { return P; },
+      ready: true, span, fy, esc, select, closeScroll, toast, refresh, visible: () => visibleEvents(), get project() { return cur; }, get skin() { return skinNow(); }, setSkin: applySkin, setTheme: applyTheme, get labels() { return LBL; }, get theme() { return themeNow(); }, get pal() { return P; },
       get events() { return events; }, get rels() { return rels; }, get relById() { return relById; }, get catById() { return catById; }, get cats() { return D.categories; },
       get svg() { return svg; }, get W() { return W; }, get H() { return H; }, get view() { return view; }, get selected() { return st.sel; },
       // stav pohledu pro odkaz: rok vlevo, měřítko, zapnutá náboženství a druhy
@@ -438,11 +453,14 @@
       ${near.length ? `<div class="compare"><b>Ve stejné době jinde:</b><ul>${near.map(x => `<li><button type="button" data-id="${x.id}">${esc(span(x))}: ${esc(x.t)} <i>(${esc(relById[x.r].name)})</i></button></li>`).join('')}</ul></div>` : ''}
     </div>`;
     $('#sheet-foot').innerHTML = `<div class="acts">
-        <button class="btn small" type="button" data-nav="-1" aria-label="Předchozí událost" ${i <= 0 ? 'disabled' : ''}>◀ Předchozí</button>
+        <button class="btn small" type="button" data-nav="-1" aria-label="Předchozí událost" ${i <= 0 ? 'disabled' : ''}>◀</button>
         <button class="btn small" type="button" data-zoom="1">Přiblížit</button>
+        <button class="btn small" type="button" data-nav="1" aria-label="Další událost" ${i >= list.length - 1 ? 'disabled' : ''}>▶</button>
+        <button class="btn small" type="button" data-more="1" aria-expanded="false" aria-label="Další akce" title="Další akce">⋯</button>
+      </div>
+      <div class="acts acts-more" hidden>
         <button class="btn small" type="button" data-sharev="1" title="Sdílet odkaz na tuto událost">🔗 Odkaz</button>
-        <button class="btn small" type="button" data-nav="1" aria-label="Další událost" ${i >= list.length - 1 ? 'disabled' : ''}>Další ▶</button>
-        ${e.u && OSA.teacher ? '<button class="btn small" type="button" data-edit="1">Upravit</button><button class="btn small danger" type="button" data-del="1">Smazat</button>' : ''}
+        ${(e.u && (OSA.teacher || cur.editable)) ? '<button class="btn small" type="button" data-edit="1">Upravit</button><button class="btn small danger" type="button" data-del="1">Smazat</button>' : ''}
       </div>`;
     if (shownId !== e.id) box.scrollTop = 0;
     shownId = e.id; setScrollOpen(true);
@@ -483,6 +501,7 @@
       const t = ev.target.closest('button'); if (!t) return;
       if (t.dataset.id) { select(t.dataset.id); return; }
       const e = events.find(x => x.id === st.sel); if (!e) return;
+      if (t.dataset.more) { const m = $('#sheet-foot .acts-more'); m.hidden = !m.hidden; t.setAttribute('aria-expanded', String(!m.hidden)); return; }
       if (t.dataset.close) closeScroll();
       else if (t.dataset.sharev) window.OSA.shareEvent?.(e.id);
       else if (t.dataset.edit) openForm({ edit: e.id });
@@ -621,7 +640,7 @@
   const showErr = (msg, field) => { const el = $('#f-err'); el.textContent = msg; el.hidden = !msg; if (field && $(field)) $(field).focus(); };
 
   const needTeacher = () => {
-    if (!OSA.teacher) { toast('Přidávat a upravovat události může jen učitel (zámek v nabídce ⚙).'); return true; }
+    if (!OSA.teacher && !cur.editable) { toast('Přidávat a upravovat události může jen učitel (zámek v nabídce ⚙).'); return true; }
     if (cur.readonly) { toast('Tento projekt je jen ke čtení. V nabídce projektů vytvoř jeho kopii a uprav ji.'); return true; }
     return false;
   };

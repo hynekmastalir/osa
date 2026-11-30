@@ -102,7 +102,16 @@
     pane.innerHTML = `<div class="kz-card"><h2>Hotovo</h2><div class="kz-score">${run.score}<small> bodů</small></div>
       <p>Správně ${run.right} z ${run.qs.length} (${pct} %).${newBest ? ' <b>Nový rekord!</b>' : ` Rekord je ${best} bodů.`}</p>
       ${run.wrong.length ? `<h3>Tohle ti nešlo</h3><ul class="kz-wrong">${run.wrong.map(q => `<li><button type="button" class="lnk" data-id="${q.e.id}"><time>${esc(OSA.span(q.e))}</time> ${esc(q.e.t)}</button></li>`).join('')}</ul>` : '<p>Bez chyby, výborně.</p>'}
+      <div class="kz-send"><h3>Poslat výsledek učiteli</h3><div class="row"><input id="kz-name" type="text" maxlength="60" placeholder="Tvoje jméno" value="${esc(store.get('zak', ''))}"><button id="kz-send" class="btn small" type="button">Odeslat</button></div><p id="kz-sent" class="muted small"></p></div>
       <div class="acts"><button id="kz-again" class="btn primary" type="button">Hrát znovu</button><button id="kz-set" class="btn" type="button">Změnit nastavení</button></div></div>`;
+    $('#kz-send').onclick = async () => {
+      const j = $('#kz-name').value.trim(), out = $('#kz-sent'); if (!j) { out.textContent = 'Napiš své jméno.'; return; } store.set('zak', j);
+      try {
+        const r = await OSA.sendResult({ j, s: run.score, c: run.right, t: run.qs.length, k: cfg.type });
+        if (r.mode === 'server') out.textContent = 'Výsledek je odeslaný učiteli ✓';
+        else { out.innerHTML = 'Zkopíruj kód a pošli ho učiteli:<br><textarea readonly rows="3" style="width:100%" id="kz-code"></textarea>'; $('#kz-code').value = r.code; $('#kz-code').select(); try { await navigator.clipboard.writeText(r.code); out.insertAdjacentText('afterbegin', 'Kód je zkopírovaný. '); } catch { /* ruční kopie */ } }
+      } catch (e) { out.textContent = 'Odeslání se nepodařilo: ' + e.message; }
+    };
     $('#kz-again').onclick = () => { const qs = build(); run = { qs, i: 0, score: 0, streak: 0, right: 0, wrong: [] }; ask(); };
     $('#kz-set').onclick = setup;
     pane.querySelector('.kz-wrong')?.addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) OSA.showEvent(b.dataset.id); });

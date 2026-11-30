@@ -1,0 +1,13 @@
+services:
+  osy:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # heslo učitele (min. 8 znaků); po prvním spuštění lze řádek smazat
+      UCITEL_HESLO: "změň-mě-prosím"
+    volumes:
+      - osy-data:/data
+volumes:
+  osy-data:

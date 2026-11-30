@@ -1,0 +1,9 @@
+# Apache: zkopíruj do kořene webu (vedle index.html)
+AddType application/manifest+json .webmanifest
+AddType application/json .json
+AddType font/woff2 .woff2
+<IfModule mod_headers.c>
+  <FilesMatch "(sw\.js|\.json|\.html)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>

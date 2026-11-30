@@ -25,7 +25,7 @@ jobs:
       - name: Složení webu
         run: |
           mkdir _site
-          cp -r index.html css data js img icons manifest.webmanifest sw.js _site/
+          cp -r index.html css data js img icons fonts projekty manifest.webmanifest sw.js _site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

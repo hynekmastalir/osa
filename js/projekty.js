@@ -16,10 +16,22 @@
   const ICONS = ['dot', 'book', 'flag', 'globe', 'person', 'bulb', 'gear', 'star', 'sun', 'flame', 'cross', 'crescent', 'wheel', 'lotus'];
   const ICON_NAME = { dot: 'Tečka', book: 'Kniha', flag: 'Vlajka', globe: 'Zeměkoule', person: 'Osoba', bulb: 'Nápad', gear: 'Ozubené kolo', star: 'Hvězda', sun: 'Slunce', flame: 'Plamen', cross: 'Kříž', crescent: 'Půlměsíc', wheel: 'Kolo', lotus: 'Lotos' };
   const DEF_EVCATS = [{ id: 'udalost', name: 'Událost' }, { id: 'osobnost', name: 'Osobnost' }, { id: 'misto', name: 'Místo' }, { id: 'dalsi', name: 'Další' }];
+  const TEMPLATES = {
+    dejepis: { name: 'Dějepis', from: -500, to: 2030, lanes: ['Česko', 'Evropa', 'Svět'], cats: ['Politika', 'Válka', 'Kultura', 'Věda a technika'] },
+    zemepis: { name: 'Zeměpis', from: 1400, to: 2030, lanes: ['Objevy a cesty', 'Státy a hranice', 'Příroda'], cats: ['Objev', 'Událost', 'Osobnost'] },
+    literatura: { name: 'Literatura', from: 1700, to: 2030, lanes: ['Česká literatura', 'Světová literatura'], cats: ['Autor', 'Dílo', 'Směr'] },
+    vynalezy: { name: 'Dějiny vynálezů', from: 1400, to: 2030, lanes: ['Doprava', 'Komunikace', 'Věda a medicína', 'Domácnost'], cats: ['Vynález', 'Objev', 'Osobnost'] },
+    zivotopis: { name: 'Životopis osobnosti', from: 1800, to: 2030, lanes: ['Život', 'Dílo', 'Doba'], cats: ['Událost', 'Dílo', 'Setkání'] },
+  };
   const DEF_CATS = ['Náboženství', 'Dějepis', 'Ostatní'];
   let cats = store.get('kategorie', DEF_CATS);
   const projects = new Map();          // id -> { id, name, category, cover, kind: 'builtin' | 'remote' | 'user', rec }
   let atlasData = null, curId = null, teacherCfg = null;
+  let SERVER = false, token = (() => { try { return sessionStorage.getItem('osa:token') || ''; } catch { return ''; } })();
+  async function api(path, opts = {}) {            // rozhraní školního serveru (server/server.js)
+    const r = await fetch('api/' + path, { ...opts, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(opts.headers || {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.chyba || 'Chyba serveru (' + r.status + ')'); return j;
+  }
 
   const toast = m => (window.OSA?.toast ? OSA.toast(m) : alert(m));
   const validUrl = u => { try { const x = new URL(u); return x.protocol === 'https:' || x.protocol === 'http:'; } catch { return false; } };
@@ -59,11 +71,12 @@
     };
   })();
   const timers = {};
+  const saveRec = rec => (projects.get(rec.id)?.kind === 'server' ? api('projekty/' + rec.id, { method: 'PUT', body: rec }) : DB.put(rec));
   function persist(rec) {                    // ukládání s krátkým zpožděním, aby se zápisy slučovaly
     clearTimeout(timers[rec.id]); rec.updated = Date.now();
-    timers[rec.id] = setTimeout(() => DB.put(rec).catch(e => toast('Projekt se nepodařilo uložit: ' + (e?.message || e))), 250);
+    timers[rec.id] = setTimeout(() => saveRec(rec).catch(e => toast('Projekt se nepodařilo uložit: ' + (e?.message || e))), 250);
   }
-  const flushAll = () => Promise.all(Object.keys(timers).map(id => { const p = projects.get(id); return p?.rec ? DB.put(p.rec) : null; }));
+  const flushAll = () => Promise.all(Object.keys(timers).map(id => { const p = projects.get(id); return p?.rec && p.kind !== 'server' ? DB.put(p.rec) : null; }));
   window.addEventListener('pagehide', () => { flushAll(); });
 
   /* ---------- kontrola a čištění projektu (import, odkaz) ---------- */
@@ -86,8 +99,11 @@
       if (e.s && validUrl(e.s)) o.s = e.s; if (e.i && validImg(e.i)) o.i = e.i;
       return o;
     });
+    const stu = p.student && clean(p.student.name, 60) ? { name: clean(p.student.name, 60), from: clean(p.student.from, 48), submitted: clean(p.student.submitted, 40) } : null;
+    const asg = p.assignment && p.assignment.on ? { on: true, text: clean(p.assignment.text, 600) } : null;
     const yr = v => (Number.isInteger(v) && v !== 0 && Math.abs(v) <= 5000 ? v : null);
-    const rec = { id: 'p-' + Date.now().toString(36) + rid(), name, category: clean(p.category, 30) || cats[cats.length - 1], cover: p.cover && validImg(p.cover) ? p.cover : '', from: yr(p.from), to: yr(p.to), lanes, categories, events, created: Date.now(), updated: Date.now() };
+    const rec = { id: 'p-' + Date.now().toString(36) + rid(), name, category: stu ? 'Odevzdané práce' : clean(p.category, 30) || cats[cats.length - 1], cover: p.cover && validImg(p.cover) ? p.cover : '', from: yr(p.from), to: yr(p.to), lanes, categories, events, created: Date.now(), updated: Date.now() };
+    if (stu) rec.student = stu; if (asg) rec.assignment = asg;
     if (JSON.stringify(rec).length > MAX_BYTES) throw new Error('projekt je příliš velký (nad 15 MB), zmenši obrázky');
     return rec;
   }
@@ -106,13 +122,16 @@
         } catch { /* poškozený soubor se přeskočí */ }
       }
     } catch { /* složka projekty/ neexistuje */ }
+    if (SERVER) {
+      try { for (const rec of await api('projekty')) { if (!rec?.id || !Array.isArray(rec.lanes)) continue; projects.set(rec.id, { id: rec.id, name: rec.name, category: rec.category, cover: rec.cover || '', kind: 'server', rec }); } } catch { /* server nedostupný */ }
+    }
     for (const rec of await DB.all()) projects.set(rec.id, { id: rec.id, name: rec.name, category: rec.category, cover: rec.cover, kind: 'user', rec });
   }
 
   /* ---------- otevření projektu v ose ---------- */
-  function toOSA(rec, readonly) {
+  function toOSA(rec, readonly, editable = false) {
     return {
-      id: rec.id, name: rec.name, builtin: false, readonly, from: rec.from, to: rec.to, filtersKey: 'filters:' + rec.id,
+      id: rec.id, name: rec.name, builtin: false, readonly, editable, assignment: rec.assignment || null, student: rec.student || null, from: rec.from, to: rec.to, filtersKey: 'filters:' + rec.id,
       data: { religions: [], categories: rec.categories, periods: [], events: [] },
       loadCustom: () => ({ religions: rec.lanes, events: rec.events }),
       save: c => { if (readonly) return false; rec.lanes = c.religions; rec.events = c.events; persist(rec); return true; },
@@ -124,10 +143,11 @@
     if (info.kind === 'builtin') {
       if (!atlasData) atlasData = await fetch('data/udalosti.json').then(r => r.json());
       op = { id: ATLAS, name: info.name, builtin: true, filtersKey: 'filters', data: atlasData, loadCustom: () => store.get('custom', null), save: c => { localStorage.setItem('osa:custom', JSON.stringify(c)); return true; } };
-    } else op = toOSA(info.rec, info.kind === 'remote');
+    } else op = toOSA(info.rec, info.kind === 'remote' || (info.kind === 'server' && !OSA.teacher), info.kind === 'user' && !!info.rec.student);
     curId = id; document.title = info.name + ' · Časové osy';
     $('#home').hidden = true; $('#app').hidden = false; $('#back').hidden = false;
     setTitle(info.name); $('#foot-atlas').hidden = info.kind !== 'builtin'; syncProjBtn();
+    renderAsgBar(op);
     OSA.openProject(op);
   }
   function showHome() {
@@ -135,11 +155,34 @@
     setTitle('Časové osy'); $('#foot-atlas').hidden = true; syncProjBtn(); renderHome();
   }
   function setTitle(t) { const h = $('#app-title'); h.innerHTML = `<span class="drop">${esc(t.slice(0, 1))}</span>${esc(t.slice(1))}`; }
+  OSA.modal = (...a) => modal(...a);
   OSA.hashFor = (o = {}) => { const a = ['p=' + (curId || ATLAS)]; for (const k of ['t', 'e', 'v', 'r', 'c']) if (o[k]) a.push(k + '=' + o[k]); return '#' + a.join('&'); };
   OSA.showHome = () => { location.hash = '#projekty'; };
+  OSA.proj = { list: () => [...projects.values()], current: () => curId, server: () => SERVER, count: () => projects.size };
 
   /* ---------- učitel ---------- */
-  async function sha(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+  // SHA-256: vestavěná funkce prohlížeče (jen https nebo localhost), jinak záložní výpočet, aby heslo fungovalo i na školním serveru bez https
+  function sha256js(str) {
+    const K = new Uint32Array([0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]);
+    const bytes = new TextEncoder().encode(str), l = bytes.length, total = (((l + 9 + 63) >> 6) << 6), m = new Uint8Array(total);
+    m.set(bytes); m[l] = 0x80; new DataView(m.buffer).setUint32(total - 4, l * 8, false); new DataView(m.buffer).setUint32(total - 8, Math.floor(l / 0x20000000), false);
+    const H = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]), w = new Uint32Array(64), rr = (x, n) => (x >>> n) | (x << (32 - n));
+    for (let o = 0; o < total; o += 64) {
+      for (let i = 0; i < 16; i++) w[i] = new DataView(m.buffer).getUint32(o + i * 4, false);
+      for (let i = 16; i < 64; i++) { const s0 = rr(w[i - 15], 7) ^ rr(w[i - 15], 18) ^ (w[i - 15] >>> 3), s1 = rr(w[i - 2], 17) ^ rr(w[i - 2], 19) ^ (w[i - 2] >>> 10); w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0; }
+      let [a, b, c, d, e, f, g, h] = H;
+      for (let i = 0; i < 64; i++) {
+        const S1 = rr(e, 6) ^ rr(e, 11) ^ rr(e, 25), ch = (e & f) ^ (~e & g), t1 = (h + S1 + ch + K[i] + w[i]) | 0, S0 = rr(a, 2) ^ rr(a, 13) ^ rr(a, 22), mj = (a & b) ^ (a & c) ^ (b & c), t2 = (S0 + mj) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      H[0] += a; H[1] += b; H[2] += c; H[3] += d; H[4] += e; H[5] += f; H[6] += g; H[7] += h;
+    }
+    return [...H].map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+  }
+  async function sha(s) {
+    if (globalThis.crypto?.subtle) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+    return sha256js(s);
+  }
   const localCfg = () => store.get('ucitel', null);
   const activeCfg = () => teacherCfg || localCfg();
   async function checkPw(pw) { const c = activeCfg(); return !!c && (await sha(c.salt + pw)) === c.hash; }
@@ -147,13 +190,20 @@
     OSA.teacher = on; document.documentElement.classList.toggle('is-teacher', on);
     try { on ? sessionStorage.setItem('osa:ucitel', '1') : sessionStorage.removeItem('osa:ucitel'); } catch { /* ignoruj */ }
     $('#teacher-bar').hidden = !on; syncProjBtn(); $('#m-teacher').textContent = on ? '🔓 Odhlásit učitele' : '🔒 Přihlásit se jako učitel';
-    OSA.refresh?.(); if (!$('#home').hidden) renderHome();
+    if (curId && !$('#app').hidden && OSA.project) openProject(curId); else OSA.refresh?.();
+    if (!$('#home').hidden) renderHome();
+    $('#m-pass').hidden = SERVER; if (on) window.OSA_TUT?.onTeacher();
   }
   let fails = 0, lockUntil = 0;
+  async function serverLogin(pw) { const r = await api('prihlaseni', { method: 'POST', body: { heslo: pw } }); token = r.token; try { sessionStorage.setItem('osa:token', token); } catch { /* ignoruj */ } }
   function teacherFlow() {
     closeMenu();
-    if (OSA.teacher) { setTeacher(false); toast('Odhlášeno z režimu učitele.'); return; }
-    if (!crypto?.subtle) { toast('Tento prohlížeč nepodporuje zabezpečení heslem (potřebuje https).'); return; }
+    if (OSA.teacher) { if (SERVER && token) { api('odhlaseni', { method: 'POST' }).catch(() => {}); } token = ''; try { sessionStorage.removeItem('osa:token'); } catch { /* ignoruj */ } setTeacher(false); toast('Odhlášeno z režimu učitele.'); return; }
+    if (SERVER) {
+      const d = modal({ title: 'Přihlášení učitele', html: '<label class="f"><span>Heslo (nastavil správce serveru)</span><input id="g-pw" type="password" autocomplete="current-password"></label>',
+        buttons: [{ label: 'Přihlásit', primary: true, run: async dl => { try { await serverLogin($('#g-pw', dl).value); setTeacher(true); await loadAll(); renderHome(); return true; } catch (e) { return gerr(e.message); } } }, { label: 'Zrušit' }] });
+      $('#g-pw', d).addEventListener('keydown', e => { if (e.key === 'Enter') d.querySelector('[data-b="0"]').click(); }); $('#g-pw', d).focus(); return;
+    }
     if (!activeCfg()) {
       const d = modal({ title: 'Nastavit heslo učitele', html: '<p>Heslo chrání tvorbu a úpravy projektů. Uloží se jen v tomto prohlížeči (zašifrované). Zapomenuté heslo nejde obnovit.</p><label class="f"><span>Nové heslo (aspoň 6 znaků)</span><input id="g-p1" type="password" autocomplete="new-password"></label><label class="f"><span>Heslo znovu</span><input id="g-p2" type="password" autocomplete="new-password"></label>',
         buttons: [{ label: 'Nastavit a přihlásit', primary: true, run: async dl => {
@@ -173,6 +223,7 @@
   }
   function passwordDialog() {      // změna hesla a vytvoření hesla pro všechna zařízení třídy
     closeMenu();
+    if (SERVER) { modal({ title: 'Heslo učitele', html: '<p>Heslo spravuje správce serveru. Změní se příkazem <code>node server/server.js --heslo "nové-heslo"</code> a restartem služby.</p>', buttons: [{ label: 'Zavřít', primary: true }] }); return; }
     modal({ title: 'Heslo učitele', wide: true, html: `<p>Nové heslo se uloží do tohoto prohlížeče.</p>
       <label class="f"><span>Nové heslo (aspoň 6 znaků)</span><input id="g-n1" type="password" autocomplete="new-password"></label>
       <p class="muted small">Chceš, aby heslo platilo na všech zařízeních třídy a žáci si nemohli nastavit vlastní? Zadej heslo výše a klepni na „Připravit soubor pro třídu“. Zobrazí se obsah souboru <code>data/ucitel.json</code>, který vložíš do repozitáře.</p>
@@ -184,7 +235,10 @@
 
   /* ---------- menu, vzhled ---------- */
   const menu = $('#app-menu'), menuBtn = $('#menu-btn');
-  function syncProjBtn() { const b = $('#m-proj'); if (b) b.hidden = !(OSA.teacher && curId && projects.get(curId)?.kind === 'user'); }
+  function syncProjBtn() {
+    const k = projects.get(curId), ok = !!k && (k.kind === 'user' || k.kind === 'server') && (OSA.teacher || (k.kind === 'user' && !!k.rec?.student));
+    ['#m-proj', '#m-proj2'].forEach(s => { const b = $(s); if (b) b.hidden = !ok; });
+  }
   function closeMenu() { menu.hidden = true; menuBtn.setAttribute('aria-expanded', 'false'); }
   menuBtn.addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; menuBtn.setAttribute('aria-expanded', String(!menu.hidden)); });
   document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); });
@@ -195,7 +249,9 @@
     syncSkin();
   }));
   $('#m-teacher').addEventListener('click', teacherFlow); $('#t-off').addEventListener('click', teacherFlow);
-  $('#m-proj').addEventListener('click', () => { closeMenu(); if (curId) settingsDialog(curId); });
+  const projSettings = () => { closeMenu(); if (curId) settingsDialog(curId); };
+  $('#m-proj').addEventListener('click', projSettings); $('#m-proj2').addEventListener('click', projSettings);
+  $('#m-tut-zak').addEventListener('click', () => { closeMenu(); window.OSA_TUT?.start('zak'); }); $('#m-tut-uc').addEventListener('click', () => { closeMenu(); window.OSA_TUT?.start('ucitel'); });
   $('#m-pass').addEventListener('click', passwordDialog); $('#m-help').addEventListener('click', () => { closeMenu(); helpDialog(); });
   $('#back').addEventListener('click', () => OSA.showHome());
 
@@ -232,11 +288,22 @@
     const tile = p => {
       const n = p.rec ? `${p.rec.events.length} událostí · ${p.rec.lanes.length} drah` : (p.blurb || '');
       const cover = p.cover ? `background-image:url("${esc(p.cover)}")` : `background-image:${tileBg(p.name)}`;
-      return `<article class="tile"><button type="button" class="tile-main" data-open="${esc(p.id)}"><span class="tile-cover" style="${cover}">${p.cover ? '' : `<b>${esc(p.name.slice(0, 1))}</b>`}</span><span class="tile-name">${esc(p.name)}</span><span class="tile-meta">${esc(n)}${p.kind === 'remote' ? ' · od učitele' : ''}</span></button>${p.kind !== 'builtin' || teacher ? `<button type="button" class="tile-menu" data-menu="${esc(p.id)}" aria-label="Nabídka projektu ${esc(p.name)}">⋮</button>` : ''}</article>`;
+      return `<article class="tile"><button type="button" class="tile-main" data-open="${esc(p.id)}"><span class="tile-cover" style="${cover}">${p.cover ? '' : `<b>${esc(p.name.slice(0, 1))}</b>`}</span><span class="tile-name">${esc(p.name)}</span><span class="tile-meta">${esc(n)}${p.kind === 'remote' || (p.kind === 'server' && !teacher) ? ' · od učitele' : ''}${p.rec?.student ? ' · ' + esc(p.rec.student.name) : ''}</span></button>${p.kind !== 'builtin' || teacher ? `<button type="button" class="tile-menu" data-menu="${esc(p.id)}" aria-label="Nabídka projektu ${esc(p.name)}">⋮</button>` : ''}</article>`;
     };
-    $('#home').innerHTML = `<div class="home-bar"><h2>Moje práce</h2><div class="home-acts"><button id="h-new" class="btn primary small teacher-only" type="button">＋ Nový projekt</button><button id="h-cats" class="btn small teacher-only" type="button">Kategorie</button><button id="h-imp" class="btn small" type="button">Importovat</button><input id="h-file" type="file" accept=".json,application/json" hidden></div></div>
+    $('#home').innerHTML = `<div class="home-bar"><h2>Moje práce</h2><div class="home-acts"><button id="h-new" class="btn primary small teacher-only" type="button">＋ Nový projekt</button>
+        <div class="dd-wrap"><button id="h-more" class="btn small dd-btn" type="button" aria-haspopup="true" aria-expanded="false">Více ▾</button>
+          <div id="h-menu" class="dd-menu right" hidden role="menu">
+            <button id="h-imp" type="button" role="menuitem">📥 Importovat projekt</button>
+            <button id="h-cats" class="teacher-only" type="button" role="menuitem">🗂 Kategorie</button>
+            <button id="h-sub" class="teacher-only" type="button" role="menuitem">📤 Odevzdané práce</button>
+            <button id="h-res" class="teacher-only" type="button" role="menuitem">📊 Výsledky kvízu</button>
+            <div class="dd-sep"></div>
+            <button id="h-tut" type="button" role="menuitem">▶ Tutoriál</button>
+          </div></div>
+        <input id="h-file" type="file" accept=".json,application/json" hidden></div></div>
       ${all.map(c => { const ps = list.filter(p => p.category === c); if (!ps.length && !teacher) return ''; return `<section class="home-cat"><h3>${esc(c)}</h3><div class="tiles">${ps.map(tile).join('') || '<p class="muted small">Zatím žádný projekt.</p>'}</div></section>`; }).join('')}
-      <p class="muted small home-note">Projekty vytvořené učitelem jsou uložené v jeho zařízení. Žákům je pošle souborem, odkazem nebo je zveřejní pro celou třídu.</p>`;
+      <p class="muted small home-note">${SERVER ? 'Projekty učitele jsou uložené na školním serveru a žáci je vidí hned.' : 'Projekty vytvořené učitelem jsou uložené v jeho zařízení. Žákům je pošle souborem, odkazem nebo je zveřejní pro celou třídu.'}</p>`;
+    OSA.dropdown($('#h-more'), $('#h-menu'));
   }
   $('#home').addEventListener('click', e => {
     const o = e.target.closest('[data-open]'), m = e.target.closest('[data-menu]');
@@ -244,22 +311,27 @@
     else if (m) tileMenu(m.dataset.menu);
     else if (e.target.closest('#h-new')) newProjectDialog();
     else if (e.target.closest('#h-cats')) categoriesDialog();
+    else if (e.target.closest('#h-sub')) submissionsDialog();
+    else if (e.target.closest('#h-res')) resultsDialog();
+    else if (e.target.closest('#h-tut')) window.OSA_TUT?.start('zak');
     else if (e.target.closest('#h-imp')) $('#h-file').click();
   });
   $('#home').addEventListener('change', async e => {
     if (e.target.id !== 'h-file') return; const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try { const rec = sanitizeProject(JSON.parse(await f.text())); await addUser(rec); toast(`Projekt „${rec.name}“ je přidaný.`); } catch (err) { toast('Import se nezdařil: ' + err.message); }
   });
-  async function addUser(rec) { await DB.put(rec); projects.set(rec.id, { id: rec.id, name: rec.name, category: rec.category, cover: rec.cover, kind: 'user', rec }); if (!cats.includes(rec.category)) { cats.push(rec.category); store.set('kategorie', cats); } renderHome(); }
+  async function addUser(rec) {
+    const kind = SERVER && OSA.teacher && !rec.student ? 'server' : 'user';
+    if (kind === 'server') await api('projekty/' + rec.id, { method: 'PUT', body: rec }); else await DB.put(rec);
+    projects.set(rec.id, { id: rec.id, name: rec.name, category: rec.category, cover: rec.cover, kind, rec }); if (!cats.includes(rec.category)) { cats.push(rec.category); store.set('kategorie', cats); } renderHome(); }
 
   function tileMenu(id) {
-    const p = projects.get(id); if (!p) return; const t = OSA.teacher, user = p.kind === 'user';
+    const p = projects.get(id); if (!p) return; const t = OSA.teacher, own = !!p.rec?.student && p.kind === 'user', editable = (p.kind === 'user' || p.kind === 'server') && (t || own);
     const items = [];
-    if (t && user) items.push(['edit', '⚙ Nastavení projektu']);
-    if (t && p.kind !== 'user') items.push(['dup', '⧉ Vytvořit upravitelnou kopii']);
-    if (t && user) items.push(['dup', '⧉ Duplikovat']);
-    if (p.kind !== 'builtin') items.push(['share', '⇪ Sdílet projekt']);
-    if (user) items.push(['del', t ? '🗑 Smazat projekt' : '🗑 Odebrat z tohoto zařízení']);
+    if (editable) items.push(['edit', '⚙ Nastavení projektu']);
+    if (t) items.push(['dup', p.kind === 'user' || p.kind === 'server' ? '⧉ Duplikovat' : '⧉ Vytvořit upravitelnou kopii']);
+    if (p.kind !== 'builtin') items.push(['share', '⇪ Sdílet nebo exportovat']);
+    if (p.kind === 'user' || (p.kind === 'server' && t)) items.push(['del', t ? '🗑 Smazat projekt' : '🗑 Odebrat z tohoto zařízení']);
     const d = modal({ title: p.name, html: `<div class="menu-list">${items.map(([k, l]) => `<button type="button" class="btn block" data-act="${k}">${esc(l)}</button>`).join('') || '<p class="muted">Pro tento projekt tu není žádná akce.</p>'}</div>`, buttons: [{ label: 'Zavřít' }] });
     d.querySelector('.menu-list').addEventListener('click', ev => {
       const b = ev.target.closest('[data-act]'); if (!b) return; d.close();
@@ -267,8 +339,8 @@
     });
   }
   async function removeProject(id) {
-    const p = projects.get(id); if (!p || p.kind !== 'user') return;
-    modal({ title: 'Smazat projekt?', html: `<p>Projekt „${esc(p.name)}“ a všechny jeho události se smažou z tohoto zařízení. Nejdřív ho případně exportuj.</p>`, buttons: [{ label: 'Smazat', danger: true, run: async () => { await DB.del(id); projects.delete(id); localStorage.removeItem('osa:filters:' + id); renderHome(); } }, { label: 'Zrušit' }] });
+    const p = projects.get(id); if (!p || (p.kind !== 'user' && p.kind !== 'server')) return;
+    modal({ title: 'Smazat projekt?', html: `<p>Projekt „${esc(p.name)}“ a všechny jeho události se smažou z tohoto zařízení. Nejdřív ho případně exportuj.</p>`, buttons: [{ label: 'Smazat', danger: true, run: async () => { if (p.kind === 'server') await api('projekty/' + id, { method: 'DELETE' }); else await DB.del(id); projects.delete(id); localStorage.removeItem('osa:filters:' + id); renderHome(); } }, { label: 'Zrušit' }] });
   }
   async function duplicate(id) {
     const p = projects.get(id); if (!p) return; let src;
@@ -284,7 +356,7 @@
     const tpl = [...projects.values()].filter(p => p.kind !== 'builtin').map(p => `<option value="${esc(p.id)}">Kopie: ${esc(p.name)}</option>`).join('');
     const d = modal({ title: 'Nový projekt', html: `<label class="f"><span>Název</span><input id="g-name" type="text" maxlength="60" placeholder="např. Dějiny 20. století"></label>
       <label class="f"><span>Kategorie</span><select id="g-cat">${catOpts}</select></label>
-      <label class="f"><span>Šablona</span><select id="g-tpl"><option value="empty">Prázdná osa</option><option value="${ATLAS}">Kopie Atlasu náboženství (se všemi událostmi)</option>${tpl}</select></label>
+      <label class="f"><span>Šablona</span><select id="g-tpl"><option value="empty">Prázdná osa</option><optgroup label="Šablony předmětů (prázdné)">${Object.entries(TEMPLATES).map(([k, t]) => `<option value="tpl:${k}">${t.name}</option>`).join('')}</optgroup><optgroup label="Kopie"><option value="${ATLAS}">Kopie Atlasu náboženství (se všemi událostmi)</option>${tpl}</optgroup></select></label>
       <div class="f-row"><label class="f"><span>Osa od roku</span><input id="g-from" type="number" step="1" placeholder="1900"></label><label class="f"><span>do roku</span><input id="g-to" type="number" step="1" placeholder="2030"></label></div>
       <p class="muted small">Roky před naším letopočtem zadej záporně (−500 je 500 př. n. l.). Prázdné políčko se doplní podle událostí.</p>`,
       buttons: [{ label: 'Vytvořit', primary: true, run: async dl => {
@@ -292,7 +364,8 @@
         const from = yearVal($('#g-from', dl).value), to = yearVal($('#g-to', dl).value); if (Number.isNaN(from) || Number.isNaN(to)) return gerr('Roky zadej jako celá čísla bez nuly.');
         if (from != null && to != null && to <= from) return gerr('Konec osy musí být později než začátek.');
         const category = $('#g-cat', dl).value, t = $('#g-tpl', dl).value; let rec;
-        if (t === 'empty') rec = { name, category, cover: '', from: from ?? 1900, to: to ?? 2030, lanes: [{ id: 'u-' + rid(), name: 'Dráha 1', short: 'Dráha 1', color: PALETTE[0], icon: 'dot' }], categories: DEF_EVCATS.map(c => ({ ...c })), events: [] };
+        if (t.startsWith('tpl:')) { const T = TEMPLATES[t.slice(4)]; rec = { name, category, cover: '', from: from ?? T.from, to: to ?? T.to, lanes: T.lanes.map((n, i) => ({ id: 'u-' + rid(), name: n, short: n, color: PALETTE[i % PALETTE.length], icon: ICONS[(i + 1) % 8] })), categories: T.cats.map(n => ({ id: 'k' + rid(), name: n })), events: [] }; }
+        else if (t === 'empty') rec = { name, category, cover: '', from: from ?? 1900, to: to ?? 2030, lanes: [{ id: 'u-' + rid(), name: 'Dráha 1', short: 'Dráha 1', color: PALETTE[0], icon: 'dot' }], categories: DEF_EVCATS.map(c => ({ ...c })), events: [] };
         else {
           let src; if (t === ATLAS) { if (!atlasData) atlasData = await fetch('data/udalosti.json').then(r => r.json()); const c = store.get('custom', null) || {}; src = { lanes: [...atlasData.religions, ...(c.religions || [])], categories: atlasData.categories, events: [...atlasData.events, ...(c.events || [])] }; } else src = projects.get(t).rec;
           rec = { ...JSON.parse(JSON.stringify(src)), name, category, cover: '', from: from ?? src.from ?? -2800, to: to ?? src.to ?? 2040 };
@@ -304,7 +377,7 @@
 
   /* ---------- nastavení projektu ---------- */
   function settingsDialog(id) {
-    const p = projects.get(id); if (!p || p.kind !== 'user') return; const rec = p.rec;
+    const p = projects.get(id); if (!p || (p.kind !== 'user' && p.kind !== 'server')) return; const rec = p.rec, own = !!rec.student;
     const lanes = rec.lanes.map(l => ({ ...l, orig: l.id })), evcats = rec.categories.map(c => ({ ...c, orig: c.id })); let cover = rec.cover;
     const iconOpts = cur => ICONS.map(i => `<option value="${i}" ${i === cur ? 'selected' : ''}>${ICON_NAME[i]}</option>`).join('');
     const draw = d => {
@@ -313,10 +386,11 @@
       const pv = $('#g-cover-prev', d); pv.hidden = !cover; pv.querySelector('img').src = cover || '';
     };
     const d = modal({ title: 'Nastavení projektu', wide: true, html: `<label class="f"><span>Název</span><input id="g-name" type="text" maxlength="60" value="${esc(rec.name)}"></label>
-      <label class="f"><span>Kategorie</span><select id="g-cat">${cats.map(c => `<option ${c === rec.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      ${own ? '' : `<label class="f"><span>Kategorie</span><select id="g-cat">${cats.map(c => `<option ${c === rec.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`}
       <div class="f-row"><label class="f"><span>Osa od roku</span><input id="g-from" type="number" step="1" value="${rec.from ?? ''}"></label><label class="f"><span>do roku</span><input id="g-to" type="number" step="1" value="${rec.to ?? ''}"></label></div>
       <div class="f"><span>Náhledový obrázek (na dlaždici)</span><div class="img-row"><label class="btn small filebtn">Nahrát obrázek<input id="g-cover" type="file" accept="image/*" hidden></label></div>
         <div id="g-cover-prev" class="f-prev" hidden><img alt="Náhled projektu"><button id="g-cover-x" class="btn small" type="button">Odebrat</button></div></div>
+      ${own ? '' : `<div class="f"><label class="check"><input type="checkbox" id="g-asg" ${rec.assignment?.on ? 'checked' : ''}><span>Úkol: žáci si z projektu mohou vytvořit vlastní osu a odevzdat ji</span></label><textarea id="g-asgt" rows="3" maxlength="600" placeholder="Zadání pro žáky (např. Doplň dalších pět událostí a ke každé obrázek)">${esc(rec.assignment?.text || '')}</textarea></div>`}
       <h3 class="g-h">Dráhy</h3><div id="g-lanes"></div><button id="g-ladd" class="btn small" type="button">＋ Přidat dráhu</button>
       <h3 class="g-h">Druhy událostí</h3><div id="g-evc"></div><button id="g-cadd" class="btn small" type="button">＋ Přidat druh</button>`,
       buttons: [{ label: 'Uložit', primary: true, run: async dl => {
@@ -326,13 +400,14 @@
         const L = lanes.filter(l => clean(l.name, 30)), C = evcats.filter(c => clean(c.name, 30)); if (!L.length) return gerr('Potřebuješ aspoň jednu dráhu.'); if (!C.length) return gerr('Potřebuješ aspoň jeden druh události.');
         const keepL = new Set(L.map(l => l.orig).filter(Boolean)), lost = rec.events.filter(e => !keepL.has(e.r)).length;
         if (lost && !confirm(`Odebrané dráhy mají ${lost} událostí. Smažou se. Pokračovat?`)) return false;
-        rec.name = name; rec.category = $('#g-cat', dl).value; rec.from = from; rec.to = to; rec.cover = cover;
+        rec.name = name; rec.category = own ? rec.category : $('#g-cat', dl).value; rec.from = from; rec.to = to; rec.cover = cover;
+        if (!own) { if ($('#g-asg', dl)?.checked) rec.assignment = { on: true, text: clean($('#g-asgt', dl).value, 600) }; else delete rec.assignment; }
         rec.lanes = L.map(l => ({ id: l.orig || 'u-' + rid(), name: clean(l.name, 30), short: clean(l.name, 12), color: l.color, icon: l.icon }));
         const idMap = new Map(); L.forEach((l, i) => idMap.set(l.orig, rec.lanes[i].id));
         rec.events = rec.events.filter(e => keepL.has(e.r));
         rec.categories = C.map(c => ({ id: c.orig || 'k' + rid(), name: clean(c.name, 30) })); const cIds = new Set(rec.categories.map(c => c.id));
         rec.events.forEach(e => { if (!cIds.has(e.c)) e.c = rec.categories[0].id; });
-        await DB.put(rec); Object.assign(p, { name, category: rec.category, cover });
+        await saveRec(rec); Object.assign(p, { name, category: rec.category, cover });
         if (!cats.includes(rec.category)) { cats.push(rec.category); store.set('kategorie', cats); }
         if (curId === id) openProject(id); else renderHome();
         toast('Nastavení je uložené.');
@@ -360,7 +435,7 @@
         const R = rows.filter(r => clean(r.name, 30)); if (!R.length) return gerr('Potřebuješ aspoň jednu kategorii.');
         const names = R.map(r => clean(r.name, 30)); if (new Set(names).size !== names.length) return gerr('Názvy kategorií se nesmí opakovat.');
         const map = new Map(R.map((r, i) => [r.orig, names[i]]));
-        for (const p of projects.values()) { if (p.kind !== 'user') continue; const n = map.get(p.category) ?? names[0]; if (n !== p.category) { p.category = n; p.rec.category = n; await DB.put(p.rec); } }
+        for (const p of projects.values()) { if ((p.kind !== 'user' && p.kind !== 'server') || !map.size || ![...map.keys()].includes(p.category) && !rows.some(r => r.orig === p.category) && !cats.includes(p.category)) continue; if (!cats.includes(p.category)) continue; const n = map.get(p.category) ?? names[0]; if (n !== p.category) { p.category = n; p.rec.category = n; await saveRec(p.rec); } }
         cats = names; store.set('kategorie', cats); renderHome();
       } }, { label: 'Zrušit' }] });
     const draw = () => { $('#g-rows', d).innerHTML = rows.map((r, i) => `<div class="ed-row"><input type="text" value="${esc(r.name)}" maxlength="30" data-ri="${i}" aria-label="Název kategorie"><button type="button" class="icon-x" data-rdel="${i}" aria-label="Odebrat">✕</button></div>`).join(''); };
@@ -406,6 +481,76 @@
     } catch (err) { toast('Odkaz se nepodařilo přečíst: ' + err.message); }
   }
 
+
+  /* ---------- úkoly pro žáky, odevzdání prací, výsledky kvízu ---------- */
+  function renderAsgBar(op) {
+    const bar = $('#asg-bar'), sub = $('#act-submit'); sub.hidden = true; bar.hidden = true; bar.innerHTML = '';
+    if (op.student && op.editable) {
+      bar.hidden = false; sub.hidden = false;
+      bar.innerHTML = `<span>📝 <b>Moje práce</b> (${esc(op.student.name)}). Přidávej události, potom ji odevzdej.</span><button id="asg-submit" class="btn primary small" type="button">📤 Odevzdat učiteli</button>`;
+    } else if (op.assignment?.on && !OSA.teacher) {
+      bar.hidden = false;
+      bar.innerHTML = `<span>📝 <b>Úkol:</b> ${esc(op.assignment.text || 'Vytvoř si vlastní osu podle tohoto projektu.')}</span><button id="asg-start" class="btn primary small" type="button">Vytvořit moji osu</button>`;
+    }
+  }
+  $('#asg-bar').addEventListener('click', e => { if (e.target.closest('#asg-start')) startAssignment(curId); else if (e.target.closest('#asg-submit')) submitDialog(); });
+  $('#act-submit').addEventListener('click', () => submitDialog());
+  function startAssignment(id) {
+    const info = projects.get(id); if (!info?.rec) return;
+    const d = modal({ title: 'Vytvořit moji osu', html: `<p>Vytvoří se tvoje vlastní kopie projektu „${esc(info.name)}“. Můžeš ji upravovat a potom odevzdat učiteli.</p><label class="f"><span>Tvoje jméno</span><input id="g-jm" type="text" maxlength="60" value="${esc(store.get('zak', ''))}" placeholder="např. Jana Nováková"></label>`,
+      buttons: [{ label: 'Vytvořit', primary: true, run: async dl => {
+        const jm = clean($('#g-jm', dl).value, 60); if (!jm) return gerr('Napiš své jméno.'); store.set('zak', jm);
+        const src = JSON.parse(JSON.stringify(info.rec)); delete src.assignment; src.name = `${info.name} (${jm})`; src.student = { name: jm, from: id };
+        const rec = sanitizeProject(src); rec.category = 'Moje práce'; await addUser(rec); location.hash = '#p=' + rec.id; toast('Tvoje osa je hotová. Uprav ji a potom odevzdej.');
+      } }, { label: 'Zrušit' }] });
+    $('#g-jm', d).focus();
+  }
+  function submitDialog() {
+    const info = projects.get(curId); if (!info?.rec?.student) return; const rec = info.rec;
+    const d = modal({ title: 'Odevzdat práci', html: `<p>Práce „${esc(rec.name)}“ (${rec.events.length} událostí).</p><label class="f"><span>Tvoje jméno</span><input id="g-jm" type="text" maxlength="60" value="${esc(rec.student.name)}"></label><p class="muted small">${SERVER ? 'Práce se odešle učiteli na školní server.' : 'Stáhne se soubor, který pošli učiteli. Učitel ho v aplikaci otevře tlačítkem Importovat.'}</p>`,
+      buttons: [{ label: SERVER ? 'Odeslat' : 'Stáhnout soubor', primary: true, run: async dl => {
+        const jm = clean($('#g-jm', dl).value, 60); if (!jm) return gerr('Napiš své jméno.'); store.set('zak', jm); rec.student.name = jm; rec.student.submitted = new Date().toISOString(); persist(rec);
+        if (SERVER) { await api('odevzdani', { method: 'POST', body: rec }); toast('Práce je odevzdaná. Díky!'); } else { download(slug(jm + '-' + rec.name) + '.osa.json', exportText(rec)); toast('Soubor je stažený. Pošli ho učiteli.'); }
+      } }, { label: 'Zrušit' }] });
+    $('#g-jm', d).select();
+  }
+  async function submissionsDialog() {
+    if (!SERVER) { modal({ title: 'Odevzdané práce', html: '<p>Žáci odevzdávají práci jako soubor (v jejich projektu „Odevzdat učiteli“). Soubory otevři tlačítkem <b>Importovat</b> (Více ▾). Každá práce se objeví v kategorii „Odevzdané práce“ se jménem žáka.</p><p class="muted small">Na školním serveru (server/server.js) se práce odevzdávají přímo a seznam je tady.</p>', buttons: [{ label: 'Zavřít', primary: true }] }); return; }
+    let list = []; try { list = await api('odevzdani'); } catch (e) { toast(e.message); return; }
+    const d = modal({ title: 'Odevzdané práce', wide: true, html: list.length ? `<div class="tbl">${list.map(s => `<div class="tr"><span><b>${esc(s.student?.name || '?')}</b><small>${esc(s.name)} · ${s.events} událostí · ${esc((s.student?.submitted || '').slice(0, 10))}</small></span><button type="button" class="btn small" data-add="${esc(s.id)}">Přidat k projektům</button><button type="button" class="btn small danger" data-rm="${esc(s.id)}">Smazat</button></div>`).join('')}</div>` : '<p class="muted">Zatím nic nebylo odevzdáno.</p>', buttons: [{ label: 'Zavřít', primary: true }] });
+    d.addEventListener('click', async e => {
+      const a = e.target.closest('[data-add]'), r = e.target.closest('[data-rm]');
+      try {
+        if (a) { const rec = sanitizeProject(await api('odevzdani/' + a.dataset.add)); await addUser(rec); a.textContent = 'Přidáno ✓'; a.disabled = true; }
+        else if (r && confirm('Smazat odevzdanou práci ze serveru?')) { await api('odevzdani/' + r.dataset.rm, { method: 'DELETE' }); r.closest('.tr').remove(); }
+      } catch (err) { gerr(err.message); }
+    });
+  }
+  const b64json = o => { const bytes = new TextEncoder().encode(JSON.stringify(o)); return b64u(bytes); };
+  OSA.sendResult = async res => {                   // volá kvíz: na serveru se výsledek odešle, jinak vznikne kód k odeslání
+    const body = { j: clean(res.j, 60), p: curId || '', n: clean(OSA.project?.name || '', 60), s: res.s, c: res.c, t: res.t, k: res.k || '' };
+    if (SERVER) { await api('vysledky', { method: 'POST', body }); return { mode: 'server' }; }
+    return { mode: 'code', code: 'K1.' + b64json(body) };
+  };
+  async function resultsDialog() {
+    let rows = []; let err = '';
+    if (SERVER) { try { rows = await api('vysledky'); } catch (e) { err = e.message; } }
+    const draw = (d, list) => {
+      list = [...list].sort((a, b) => (a.n || '').localeCompare(b.n || '') || b.s - a.s);
+      $('#g-res', d).innerHTML = list.length ? `<div class="tbl"><div class="tr th"><span>Žák</span><span>Projekt</span><span>Body</span><span>Správně</span></div>${list.map(r => `<div class="tr"><span>${esc(r.j)}</span><span>${esc(r.n)}</span><span>${r.s}</span><span>${r.c}/${r.t}</span></div>`).join('')}</div>` : '<p class="muted">Zatím žádné výsledky.</p>';
+      d._rows = list;
+    };
+    const d = modal({ title: 'Výsledky kvízu', wide: true, html: `${err ? `<p class="f-err">${esc(err)}</p>` : ''}${SERVER ? '' : '<p class="muted small">Žák po kvízu zkopíruje kód výsledku a pošle ho učiteli. Vlož kódy (jeden na řádek) a klepni na „Načíst kódy“.</p><textarea id="g-codes" rows="4" placeholder="K1.eyJq…"></textarea><button id="g-load" class="btn small" type="button">Načíst kódy</button>'}<div id="g-res"></div>`,
+      buttons: [{ label: 'Stáhnout CSV', run: dl => { const L = dl._rows || []; download('vysledky-kvizu.csv', '﻿' + 'jméno;projekt;body;správně;celkem\n' + L.map(r => [r.j, r.n, r.s, r.c, r.t].map(x => '"' + String(x).replace(/"/g, '""') + '"').join(';')).join('\n'), 'text/csv'); return false; } },
+        ...(SERVER ? [{ label: 'Smazat všechny výsledky', danger: true, run: async dl => { if (!confirm('Smazat všechny výsledky ze serveru?')) return false; await api('vysledky', { method: 'DELETE' }); draw(dl, []); return false; } }] : []), { label: 'Zavřít', primary: true }] });
+    draw(d, rows);
+    $('#g-load', d)?.addEventListener('click', () => {
+      const out = []; for (const line of $('#g-codes', d).value.split(/\s+/).filter(Boolean)) { try { const o = JSON.parse(new TextDecoder().decode(unb64u(line.replace(/^K1\./, '')))); if (o && Number.isFinite(o.s) && o.j) out.push(o); } catch { /* neplatný kód */ } }
+      draw(d, out); if (!out.length) gerr('Žádný kód se nepodařilo přečíst.'); else gerr('');
+    });
+  }
+
+
   /* ---------- směrování podle adresy ---------- */
   function parseHash() {
     const o = {}; const raw = location.hash.replace(/^#/, ''); raw.split('&').forEach((p, i) => { const [k, v] = p.split('='); if (v !== undefined) o[k] = decodeURIComponent(v); else if (i === 0 && k) o._first = k; });
@@ -423,8 +568,10 @@
   /* ---------- start ---------- */
   (async () => {
     try { const r = await fetch('data/ucitel.json', { cache: 'no-cache' }); if (r.ok) { const c = await r.json(); if (c?.salt && c?.hash) teacherCfg = c; } } catch { /* soubor není */ }
-    await loadAll(); syncSkin();
-    try { if (sessionStorage.getItem('osa:ucitel') === '1' && activeCfg()) setTeacher(true); } catch { /* ignoruj */ }
+    try { const st = await Promise.race([fetch('api/stav', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)), new Promise(r => setTimeout(() => r(null), 2500))]); SERVER = !!st?.server; } catch { SERVER = false; }
+    if (SERVER && token) { try { await api('ja'); } catch { token = ''; try { sessionStorage.removeItem('osa:token'); } catch { /* ignoruj */ } } }
+    await loadAll(); syncSkin(); $('#m-pass').hidden = SERVER || !OSA.teacher;
+    try { if (sessionStorage.getItem('osa:ucitel') === '1' && (SERVER ? token : activeCfg())) setTeacher(true); } catch { /* ignoruj */ }
     window.addEventListener('hashchange', route);
     await route();
   })();
